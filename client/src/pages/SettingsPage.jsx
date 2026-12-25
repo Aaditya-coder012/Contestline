@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.js';
+import { useCalendar } from '../hooks/useCalendar.js';
 import { usePlatforms } from '../hooks/usePlatforms.js';
 import { useTimezone } from '../hooks/useTimezone.js';
+import { useTheme } from '../hooks/useTheme.js';
 import { listTimeZones } from '../utils/timezone.js';
 import PlatformSelector from '../components/platform/PlatformSelector.jsx';
 import CalendarConnection from '../components/calendar/CalendarConnection.jsx';
@@ -12,29 +14,62 @@ const NOTICES = {
   connected: ['ok', 'Google Calendar connected.'],
   denied: ['bad', 'Calendar access was not granted. Connect again when you are ready.'],
   scope_missing: ['bad', 'Calendar permission was not included. Please allow access to calendar events.'],
-  no_refresh_token: ['bad', 'Google did not return long-term access. Remove DSA Sync from your Google account permissions and connect again.'],
+  no_refresh_token: ['bad', 'Google did not return long-term access. Remove Contestline from your Google account permissions and connect again.'],
   invalid_state: ['bad', 'The connection request expired. Please try again.'],
   error: ['bad', 'We could not connect your calendar. Please try again.'],
 };
 
+const THEME_OPTIONS = [
+  { id: 'system', label: 'System' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+];
+
 export default function SettingsPage() {
   const { user, refresh } = useAuth();
+  const { autoSync: triggerAutoSync, busy: calendarBusy } = useCalendar();
   const { platforms, saving, save } = usePlatforms();
   const [tz, setTz] = useTimezone();
+  const { preference, theme, setPreference } = useTheme();
   const [params, setParams] = useSearchParams();
-  const [selected, setSelected] = useState(user.followedPlatforms);
-  const [autoSync, setAutoSync] = useState(user.autoSync);
+  const userPlatforms = useMemo(() => user?.followedPlatforms ?? [], [user?.followedPlatforms]);
+  const userAutoSync = Boolean(user?.autoSync);
+  const [selected, setSelected] = useState(userPlatforms);
+  const [autoSync, setAutoSync] = useState(userAutoSync);
   const [feedback, setFeedback] = useState(null);
   const zones = useMemo(() => listTimeZones(), []);
 
   const [notice] = useState(() => NOTICES[params.get('calendar')] || null);
   useEffect(() => { if (params.get('calendar')) { refresh(); setParams({}, { replace: true }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dirty = autoSync !== user.autoSync || [...selected].sort().join() !== [...user.followedPlatforms].sort().join();
+  const dirty = autoSync !== userAutoSync || [...selected].sort().join() !== [...userPlatforms].sort().join();
+  useEffect(() => {
+    setSelected(userPlatforms);
+    setAutoSync(userAutoSync);
+  }, [userPlatforms, userAutoSync]);
+
   const onSave = async () => {
     setFeedback(null);
-    try { await save({ platforms: selected, autoSync }); setFeedback({ ok: true, text: 'Settings saved.' }); }
-    catch (e) { setFeedback({ ok: false, text: e.message }); }
+    try {
+      const updatedUser = await save({ platforms: selected, autoSync });
+      if (autoSync && updatedUser?.calendar?.connected) {
+        const res = await triggerAutoSync();
+        const synced = (res.created || 0) + (res.restored || 0) + (res.updated || 0);
+        setFeedback({
+          ok: true,
+          text: synced > 0
+            ? `Settings saved. Synced ${synced} upcoming contest${synced === 1 ? '' : 's'} to Google Calendar.`
+            : 'Settings saved. All upcoming contests on your followed platforms are up to date.',
+        });
+      } else if (autoSync && !updatedUser?.calendar?.connected) {
+        setFeedback({
+          ok: true,
+          text: 'Settings saved. Connect your Google Calendar below to sync upcoming contests automatically.',
+        });
+      } else {
+        setFeedback({ ok: true, text: 'Settings saved.' });
+      }
+    } catch (e) { setFeedback({ ok: false, text: e.message }); }
   };
 
   return (
@@ -54,13 +89,13 @@ export default function SettingsPage() {
           <input type="checkbox" className="mt-1 h-4 w-4 accent-pine" checked={autoSync} onChange={(e) => setAutoSync(e.target.checked)} />
           <span>
             <span className="block font-semibold">Add new contests to my calendar automatically</span>
-            <span className="text-sm text-muted">Applies to the platforms above. Requires a connected calendar.{!user.calendar.connected && autoSync ? ' Connect your calendar below for this to take effect.' : ''}</span>
+            <span className="text-sm text-muted">Applies to the platforms above. Requires a connected calendar.{!user?.calendar?.connected && autoSync ? ' Connect your calendar below for this to take effect.' : ''}</span>
           </span>
         </label>
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={onSave} disabled={!dirty || saving || selected.length === 0}>{saving ? 'Saving…' : 'Save changes'}</Button>
+        <Button onClick={onSave} disabled={!dirty || saving || calendarBusy || selected.length === 0}>{saving || calendarBusy ? 'Saving…' : 'Save changes'}</Button>
         {selected.length === 0 && <span className="text-sm text-live">Follow at least one platform.</span>}
         {feedback && <span role="status" className={`text-sm ${feedback.ok ? 'text-pine-dark' : 'text-live'}`}>{feedback.text}</span>}
       </div>
@@ -68,6 +103,29 @@ export default function SettingsPage() {
       <section className="space-y-3 border-t border-line pt-8" aria-labelledby="s-cal">
         <h2 id="s-cal" className="text-xl font-bold">Google Calendar</h2>
         <CalendarConnection />
+      </section>
+
+      <section className="space-y-3 border-t border-line pt-8" aria-labelledby="s-appearance">
+        <h2 id="s-appearance" className="text-xl font-bold">Appearance</h2>
+        <p className="text-muted">Choose Light, Dark, or follow your device setting. Active theme: {theme === 'dark' ? 'Dark' : 'Light'}.</p>
+        <div className="inline-flex rounded-md border border-line bg-surface p-1" role="group" aria-label="Color theme">
+          {THEME_OPTIONS.map((opt) => {
+            const active = preference === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPreference(opt.id)}
+                aria-pressed={active}
+                className={`whitespace-nowrap rounded px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                  active ? 'bg-pine text-white' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       <section className="space-y-3 border-t border-line pt-8" aria-labelledby="s-tz">

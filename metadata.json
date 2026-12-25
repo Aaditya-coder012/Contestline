@@ -1,0 +1,8 @@
+{
+  "name": "Contestline",
+  "description": "Contestline tracks coding contests, syncs them to Google Calendar, and analyzes your competitive programming performance with AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

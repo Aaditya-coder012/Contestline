@@ -1,4 +1,6 @@
 const logger = require('../../config/logger');
+const { isDatabaseConnected } = require('../../config/database');
+const memoryStore = require('../fallback/memoryStore');
 const User = require('../../models/User');
 const Contest = require('../../models/Contest');
 const CalendarEvent = require('../../models/CalendarEvent');
@@ -11,12 +13,16 @@ const { createCalendarClient, deterministicEventId, CalendarError } = require('.
 const MAX_ATTEMPTS = 5;
 const CONCURRENCY = 5;
 
-function assertCalendarReady(user) {
+function assertCalendarReady(user, accessToken = null) {
+  if (accessToken) return;
   if (!user.calendar?.connected) throw new AppError(403, 'CALENDAR_NOT_CONNECTED', 'Connect Google Calendar first.');
   if (user.calendar.reauthRequired) throw new AppError(403, 'CALENDAR_REAUTH_REQUIRED', 'Google Calendar access expired. Please reconnect your calendar.');
 }
 
 async function upsertPendingMapping({ userId, contestId, eventId, calendarId }) {
+  if (!isDatabaseConnected()) {
+    return memoryStore.upsertCalendarMapping({ userId, contestId, googleEventId: eventId, calendarId, status: SYNC_STATUS.PENDING });
+  }
   const run = () =>
     CalendarEvent.findOneAndUpdate(
       { userId, contestId },
@@ -50,12 +56,15 @@ async function recordFailure(user, mapping, err) {
   mapping.lastError = String(err.message || 'sync failed').slice(0, 300);
   if (err.kind === 'auth') {
     mapping.status = SYNC_STATUS.REAUTH_REQUIRED;
-    await User.updateOne({ _id: user._id }, { $set: { 'calendar.reauthRequired': true } });
-    user.calendar.reauthRequired = true;
+    if (isDatabaseConnected()) await User.updateOne({ _id: user._id }, { $set: { 'calendar.reauthRequired': true } });
+    else memoryStore.markCalendarReauthRequired(user._id);
+    if (user.calendar) user.calendar.reauthRequired = true;
   } else {
     mapping.status = SYNC_STATUS.ERROR;
   }
-  await mapping.save().catch((e) => logger.error('Failed to persist sync failure', { err: e }));
+  if (typeof mapping.save === 'function') {
+    await mapping.save().catch((e) => logger.error('Failed to persist sync failure', { err: e }));
+  }
 }
 
 /**
@@ -63,29 +72,32 @@ async function recordFailure(user, mapping, err) {
  * Used by manual sync, automatic sync and recovery. Idempotent.
  * Returns { action: 'created'|'updated'|'restored'|'unchanged', mapping }.
  */
-async function syncContestForUser({ user, contest, calendar }) {
-  assertCalendarReady(user);
+async function syncContestForUser({ user, contest, calendar, accessToken = null }) {
+  assertCalendarReady(user, accessToken);
   const desiredHash = `${contest.contentHash}:${contest.status}`;
-  const existing = await CalendarEvent.findOne({ userId: user._id, contestId: contest._id });
+  const dbOnline = isDatabaseConnected();
+  const existing = dbOnline
+    ? await CalendarEvent.findOne({ userId: user._id, contestId: contest._id })
+    : memoryStore.getCalendarMapping(user._id, contest._id);
 
   if (existing && [SYNC_STATUS.SYNCED, SYNC_STATUS.CANCELLED].includes(existing.status) && existing.syncedHash === desiredHash) {
     return { action: 'unchanged', mapping: existing }; // duplicate sync -> return existing event
   }
 
-  const calendarId = user.calendar.calendarId || 'primary';
+  const calendarId = user.calendar?.calendarId || 'primary';
   const eventId = existing?.googleEventId || deterministicEventId(user._id, contest._id);
   const preferUpdate = Boolean(existing && [SYNC_STATUS.SYNCED, SYNC_STATUS.CANCELLED].includes(existing.status));
   const mapping = await upsertPendingMapping({ userId: user._id, contestId: contest._id, eventId, calendarId });
 
   try {
-    const cal = calendar || (await createCalendarClient(user));
+    const cal = calendar || (await createCalendarClient(user, accessToken));
     const action = await pushEvent(cal, { calendarId: mapping.calendarId, eventId: mapping.googleEventId, body: buildEventBody(contest), preferUpdate });
     mapping.status = contest.status === STORED_STATUS.CANCELLED ? SYNC_STATUS.CANCELLED : SYNC_STATUS.SYNCED;
     mapping.syncedAt = new Date();
     mapping.syncedHash = desiredHash;
     mapping.lastError = null;
     mapping.attempts = 0;
-    await mapping.save();
+    if (typeof mapping.save === 'function') await mapping.save();
     return { action, mapping };
   } catch (err) {
     await recordFailure(user, mapping, err);
@@ -94,23 +106,29 @@ async function syncContestForUser({ user, contest, calendar }) {
   }
 }
 
-async function removeContestFromCalendar({ user, contestId, calendar }) {
-  const mapping = await CalendarEvent.findOne({ userId: user._id, contestId });
+async function removeContestFromCalendar({ user, contestId, calendar, accessToken = null }) {
+  const dbOnline = isDatabaseConnected();
+  const mapping = dbOnline
+    ? await CalendarEvent.findOne({ userId: user._id, contestId })
+    : memoryStore.getCalendarMapping(user._id, contestId);
   if (!mapping || mapping.status === SYNC_STATUS.DELETED) return { removed: false };
-  assertCalendarReady(user);
+  assertCalendarReady(user, accessToken);
   try {
-    const cal = calendar || (await createCalendarClient(user));
+    const cal = calendar || (await createCalendarClient(user, accessToken));
     await cal.remove({ calendarId: mapping.calendarId, eventId: mapping.googleEventId });
   } catch (err) {
     if (err.kind !== 'not_found') {
-      if (err.kind === 'auth') await User.updateOne({ _id: user._id }, { $set: { 'calendar.reauthRequired': true } });
+      if (err.kind === 'auth') {
+        if (dbOnline) await User.updateOne({ _id: user._id }, { $set: { 'calendar.reauthRequired': true } });
+        else memoryStore.markCalendarReauthRequired(user._id);
+      }
       throw err instanceof AppError ? err : new AppError(502, 'CALENDAR_SYNC_FAILED', 'Could not remove the Google Calendar event.');
     }
   }
   mapping.status = SYNC_STATUS.DELETED; // keep the row: unique mapping + deterministic id allow a clean re-sync later
   mapping.syncedHash = null;
   mapping.lastError = null;
-  await mapping.save();
+  if (typeof mapping.save === 'function') await mapping.save();
   return { removed: true };
 }
 

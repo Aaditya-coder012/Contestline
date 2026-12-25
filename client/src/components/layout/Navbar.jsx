@@ -1,27 +1,74 @@
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
+import { useTheme } from '../../hooks/useTheme.js';
 import Button from '../common/Button.jsx';
+import BrandLogo from '../common/BrandLogo.jsx';
 
-const link = ({ isActive }) => `rounded px-2 py-1 text-sm font-semibold ${isActive ? 'text-pine-dark underline decoration-2 underline-offset-8' : 'text-muted hover:text-ink'}`;
+const link = ({ isActive }) =>
+  `whitespace-nowrap shrink-0 rounded px-2 py-1 text-sm font-semibold ${
+    isActive ? 'text-pine-dark underline decoration-2 underline-offset-8' : 'text-muted hover:text-ink'
+  }`;
+
+function ThemeToggleButton() {
+  const { isDark, toggleTheme } = useTheme();
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-pressed={isDark}
+      title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-ink transition-colors hover:border-ink/40 hover:bg-paper"
+    >
+      {isDark ? (
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" strokeLinecap="round" />
+        </svg>
+      ) : (
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </button>
+  );
+}
 
 export default function Navbar() {
-  const { user, status, login, logout } = useAuth();
+  const { user, status, isSigningIn, login, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const onSignIn = async () => {
+    const u = await login('/dashboard');
+    if (u) navigate('/dashboard');
+  };
+
   return (
-    <header className="border-b border-line bg-paper/90 backdrop-blur">
-      <nav className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3" aria-label="Main">
-        <Link to={user ? '/dashboard' : '/'} className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
-          <img src="/favicon.svg" alt="" className="h-7 w-7" /> DSA Sync
+    <header className="border-b border-line bg-paper/90 backdrop-blur transition-colors duration-200">
+      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3" aria-label="Main">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-lg font-extrabold tracking-tight">
+          <BrandLogo className="h-8 w-8 shrink-0" /> Contestline
         </Link>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 overflow-x-auto sm:gap-3">
           {user ? (
             <>
+              <NavLink to="/" end className={link}>Home</NavLink>
               <NavLink to="/dashboard" className={link}>Contests</NavLink>
+              <NavLink to="/analyst" className={link}>AI Performance Analyst</NavLink>
               <NavLink to="/settings" className={link}>Settings</NavLink>
-              {user.avatar && <img src={user.avatar} alt="" referrerPolicy="no-referrer" className="hidden h-8 w-8 rounded-full sm:block" />}
-              <Button variant="ghost" size="sm" onClick={logout}>Sign out</Button>
+              <ThemeToggleButton />
+              {user.avatar && <img src={user.avatar} alt="" referrerPolicy="no-referrer" className="hidden h-8 w-8 shrink-0 rounded-full sm:block" />}
+              <Button variant="ghost" size="sm" className="whitespace-nowrap shrink-0" onClick={logout}>Sign out</Button>
             </>
           ) : (
-            status !== 'loading' && <Button size="sm" onClick={() => login('/dashboard')}>Sign in with Google</Button>
+            <>
+              <ThemeToggleButton />
+              {status !== 'loading' && (
+                <Button size="sm" className="whitespace-nowrap shrink-0" onClick={onSignIn} disabled={isSigningIn}>
+                  {isSigningIn ? 'Signing in…' : 'Sign in with Google'}
+                </Button>
+              )}
+            </>
           )}
         </div>
       </nav>

@@ -16,15 +16,17 @@ export default function CalendarButton({ contest, syncState, onChange, size = 's
 
   const onClick = async () => {
     setMessage('');
-    if (!connected) return connect();
     try {
+      if (!connected) {
+        await connect();
+      }
       const res = await sync(contest.id);
       onChange?.({ status: res.sync.status, syncedAt: res.sync.syncedAt });
       setMessage(res.action === 'unchanged' ? 'Already up to date' : 'Calendar updated');
     } catch (err) {
       if (err.code === 'CALENDAR_REAUTH_REQUIRED') onChange?.({ status: 'reauth_required' });
-      else onChange?.({ status: 'error' });
-      setMessage(err.message);
+      else if (connected) onChange?.({ status: 'error' });
+      setMessage(err.message || 'Could not update calendar.');
     }
   };
 

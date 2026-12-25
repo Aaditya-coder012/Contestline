@@ -1,15 +1,15 @@
-# DSA Sync
+# Contestline
 
-One place to discover every coding contest. One calendar to never miss one.
+One place to discover every coding contest, sync it to Google Calendar, and analyze your competitive programming performance with AI.
 
-React + Vite + Tailwind client, Express + MongoDB server, Google OAuth + Google Calendar, contests from clist.by.
+React + Vite + Tailwind client, Express + MongoDB server, Firebase Google Auth + Google Calendar, contests from clist.by, and Gemini AI performance analysis.
 
 ## Quick start (Windows PowerShell)
 
 Prerequisites: Node.js 18.18+ (`node -v`), Git, MongoDB (Atlas free tier, or Docker Desktop).
 
 ```powershell
-# 1. From the project root (dsa-sync\)
+# 1. From the project root (contestline\)
 npm run install:all
 
 # 2. Local MongoDB (skip if you use Atlas)

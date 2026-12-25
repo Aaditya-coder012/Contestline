@@ -1,3 +1,5 @@
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -11,17 +13,34 @@ const { apiLimiter } = require('./middleware/rateLimiter');
 const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
 const { isDatabaseConnected } = require('./config/database');
 const { SESSION_COOKIE } = require('./controllers/authController');
+const { isAllowedOrigin } = require('./utils/origin');
 const routes = require('./routes');
 
-// sessionStore: injected by server.js (MongoStore). Tests use the default in-memory store.
+// sessionStore: injected by server.js (MongoStore). Tests and offline mode use the default in-memory store.
 function createApp({ sessionStore } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', env.TRUST_PROXY);
+  app.set('trust proxy', env.TRUST_PROXY || 1);
 
   app.use(requestLogger);
-  app.use(helmet());
-  app.use(cors({ origin: (origin, cb) => cb(null, !origin || origin === env.CLIENT_ORIGIN), credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE'] }));
+  app.use(helmet({
+    contentSecurityPolicy: false,
+    frameguard: false,
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  }));
+  app.use(
+    cors((req, cb) => {
+      const origin = req.get('origin');
+      const allowed = isAllowedOrigin(req, origin);
+      cb(null, {
+        origin: allowed,
+        credentials: true,
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+        allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'X-Requested-With', 'X-Google-Access-Token'],
+      });
+    })
+  );
+  app.use('/api/ai-analyst/import', express.json({ limit: '512kb' }));
   app.use(express.json({ limit: '10kb' }));
   app.use(sanitize);
 
@@ -39,11 +58,20 @@ function createApp({ sessionStore } = {}) {
       saveUninitialized: false, // no cookie until we store something (OAuth state or login)
       rolling: true,
       store: sessionStore,
-      proxy: env.isProd,
-      cookie: { httpOnly: true, sameSite: 'lax', secure: env.isProd, maxAge: 7 * 24 * 3600 * 1000 },
+      proxy: true,
+      cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto', maxAge: 7 * 24 * 3600 * 1000 },
     })
   );
   app.use('/api', attachUser, csrfGuard, routes);
+
+  const clientDist = path.resolve(__dirname, '../../client/dist');
+  if (fs.existsSync(clientDist)) {
+    app.use(express.static(clientDist));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/') || req.path === '/api' || req.path === '/health') return next();
+      res.sendFile(path.join(clientDist, 'index.html'));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

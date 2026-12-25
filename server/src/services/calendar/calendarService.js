@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { auth: googleAuth } = require('@googleapis/calendar');
 const env = require('../../config/env');
 const logger = require('../../config/logger');
 const { CALENDAR_SCOPE, CALENDAR_SCOPES, createOAuthClient, createCalendarApi } = require('../../config/google');
@@ -65,14 +66,7 @@ const hasCalendarScope = (tokens) => String(tokens?.scope || '').split(/\s+/).in
 const deterministicEventId = (userId, contestId) =>
   'dsa' + crypto.createHash('sha256').update(`${userId}:${contestId}`).digest('hex').slice(0, 40);
 
-// Returns a per-user client exposing only what the sync service needs (easy to mock in tests).
-async function createCalendarClient(user) {
-  const stored = user.calendar?.encryptedRefreshToken;
-  if (!stored) throw new CalendarError('auth', 'Google Calendar is not connected.', { status: 403, code: 'CALENDAR_NOT_CONNECTED' });
-  const auth = createOAuthClient(env.GOOGLE_CALENDAR_REDIRECT_URI);
-  auth.setCredentials({ refresh_token: decrypt(stored) });
-  const api = createCalendarApi(auth);
-
+function wrapCalendarApi(api) {
   const call = (fn) =>
     withRetry(async () => { try { return await fn(); } catch (e) { throw toCalendarError(e); } }, {
       retries: 3,
@@ -89,4 +83,35 @@ async function createCalendarClient(user) {
   };
 }
 
-module.exports = { CalendarError, toCalendarError, buildConnectUrl, exchangeCode, hasCalendarScope, deterministicEventId, createCalendarClient };
+function createCalendarClientFromAccessToken(accessToken) {
+  if (!accessToken) throw new CalendarError('auth', 'Google Calendar access expired. Please reconnect your calendar.', { status: 403, code: 'CALENDAR_REAUTH_REQUIRED' });
+  const auth = new googleAuth.OAuth2();
+  auth.setCredentials({ access_token: accessToken });
+  return wrapCalendarApi(createCalendarApi(auth));
+}
+
+// Returns a per-user client exposing only what the sync service needs (easy to mock in tests).
+async function createCalendarClient(user, accessToken = null) {
+  if (accessToken) return createCalendarClientFromAccessToken(accessToken);
+  const stored = user.calendar?.encryptedRefreshToken;
+  if (!stored) {
+    if (user.calendar?.connected) {
+      throw new CalendarError('auth', 'Google Calendar session expired. Please reconnect your calendar.', { status: 403, code: 'CALENDAR_REAUTH_REQUIRED' });
+    }
+    throw new CalendarError('auth', 'Google Calendar is not connected.', { status: 403, code: 'CALENDAR_NOT_CONNECTED' });
+  }
+  const auth = createOAuthClient(env.GOOGLE_CALENDAR_REDIRECT_URI);
+  auth.setCredentials({ refresh_token: decrypt(stored) });
+  return wrapCalendarApi(createCalendarApi(auth));
+}
+
+module.exports = {
+  CalendarError,
+  toCalendarError,
+  buildConnectUrl,
+  exchangeCode,
+  hasCalendarScope,
+  deterministicEventId,
+  createCalendarClient,
+  createCalendarClientFromAccessToken,
+};

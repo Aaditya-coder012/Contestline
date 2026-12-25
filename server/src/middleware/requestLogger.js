@@ -7,7 +7,8 @@ module.exports = function requestLogger(req, res, next) {
   res.setHeader('X-Request-Id', req.id);
   res.on('finish', () => {
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
-    logger[res.statusCode >= 500 ? 'error' : 'info']('request', { id: req.id, method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms) });
+    const level = res.statusCode >= 500 ? (res.statusCode === 503 ? 'warn' : 'error') : 'info';
+    logger[level]('request', { id: req.id, method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms) });
   });
   next();
 };

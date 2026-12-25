@@ -8,7 +8,7 @@ describe('calendar event body', () => {
     const b = buildEventBody(contest);
     expect(b.summary).toBe('Codeforces: Round 1');
     expect(b.description).toContain('https://codeforces.com/contests/1');
-    expect(b.description).toContain('DSA Sync');
+    expect(b.description).toContain('Contestline');
     expect(b.start).toEqual({ dateTime: '2026-12-12T14:35:00.000Z', timeZone: 'UTC' });
     expect(b.end.dateTime).toBe('2026-12-12T16:35:00.000Z');
     expect(b.reminders).toEqual({ useDefault: false, overrides: [{ method: 'popup', minutes: 60 }] });

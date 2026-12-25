@@ -1,7 +1,7 @@
 export const STATUS_LABEL = { upcoming: 'Upcoming', live: 'Live', completed: 'Completed', cancelled: 'Cancelled' };
 export const STATUS_STYLE = {
   upcoming: 'bg-pine-soft text-pine-dark',
-  live: 'bg-live text-white',
+  live: 'bg-live-solid text-white',
   completed: 'bg-line text-muted',
   cancelled: 'bg-amber-soft text-amber',
 };

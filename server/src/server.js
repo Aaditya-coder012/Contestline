@@ -2,18 +2,31 @@ const MongoStore = require('connect-mongo');
 const mongoose = require('mongoose');
 const env = require('./config/env');
 const logger = require('./config/logger');
-const { connectDatabase, disconnectDatabase } = require('./config/database');
+const { connectDatabase, disconnectDatabase, isDatabaseConnected } = require('./config/database');
 const { createApp } = require('./app');
 const { startJobs } = require('./jobs');
 
 async function main() {
   await connectDatabase();
-  const sessionStore = MongoStore.create({ client: mongoose.connection.getClient(), collectionName: 'sessions', ttl: 7 * 24 * 3600 });
+  const dbConnected = isDatabaseConnected();
+  const sessionStore = dbConnected
+    ? MongoStore.create({ client: mongoose.connection.getClient(), collectionName: 'sessions', ttl: 7 * 24 * 3600 })
+    : undefined;
   const app = createApp({ sessionStore });
-  const server = app.listen(env.PORT, () => logger.info('DSA Sync API listening', { port: env.PORT, env: env.NODE_ENV }));
-  const stopJobs = startJobs();
+  const port = 3000;
+  const server = app.listen(port, '0.0.0.0', () =>
+    logger.info('Contestline API listening', { port, host: '0.0.0.0', env: env.NODE_ENV, dbConnected })
+  );
+  const stopJobs = dbConnected
+    ? startJobs()
+    : (() => { logger.info('Background jobs skipped: running in in-memory mode'); return () => {}; })();
 
-  if (!env.CLIST_USERNAME || !env.CLIST_API_KEY) logger.warn('CLIST_USERNAME/CLIST_API_KEY not set: contest refresh will report a source error');
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    logger.info('Using Firebase Google Auth flow (server-side OAuth redirect secrets not configured)');
+  }
+  if (!env.CLIST_USERNAME || !env.CLIST_API_KEY) {
+    logger.info('CLIST credentials not configured: using live public contest feeds');
+  }
 
   let closing = false;
   const shutdown = async (signal) => {

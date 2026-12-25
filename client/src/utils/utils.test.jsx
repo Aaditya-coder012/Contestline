@@ -87,7 +87,7 @@ describe('UI state regression checks', () => {
     };
     render(
       <AuthContext.Provider value={authValue}>
-        <MemoryRouter initialEntries={['/settings?calendar=connected']}>
+        <MemoryRouter initialEntries={['/settings?calendar=connected']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <Routes><Route path="/settings" element={<SettingsPage />} /></Routes>
         </MemoryRouter>
       </AuthContext.Provider>
@@ -101,9 +101,9 @@ describe('UI state regression checks', () => {
       status: 'authenticated', setUser: vi.fn(), refresh: vi.fn(), login: vi.fn(), logout: vi.fn(),
     };
     const base = { id: 'c1', platform: 'codeforces', platformName: 'Codeforces', title: 'Round 1', url: 'https://codeforces.com/1', startTime: '2026-12-20T14:35:00Z', endTime: '2026-12-20T16:35:00Z', duration: 7200, status: 'upcoming', syncState: null };
-    const { rerender } = render(<AuthContext.Provider value={authValue}><MemoryRouter><ul><ContestCard contest={base} /></ul></MemoryRouter></AuthContext.Provider>);
+    const { rerender } = render(<AuthContext.Provider value={authValue}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><ul><ContestCard contest={base} /></ul></MemoryRouter></AuthContext.Provider>);
     expect(screen.getByText('Not on your calendar')).toBeInTheDocument();
-    rerender(<AuthContext.Provider value={authValue}><MemoryRouter><ul><ContestCard contest={{ ...base, syncState: { status: 'synced' } }} /></ul></MemoryRouter></AuthContext.Provider>);
+    rerender(<AuthContext.Provider value={authValue}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><ul><ContestCard contest={{ ...base, syncState: { status: 'synced' } }} /></ul></MemoryRouter></AuthContext.Provider>);
     expect(screen.getByText('On your calendar')).toBeInTheDocument();
   });
 });

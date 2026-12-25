@@ -5,7 +5,7 @@ const { toPublicUser } = require('../services/user/userService');
 const { sendSuccess } = require('../utils/apiResponse');
 const { AppError } = require('../utils/errors');
 
-const SESSION_COOKIE = 'dsasync.sid';
+const SESSION_COOKIE = 'contestline.sid';
 const clientRedirect = (res, path, params = {}) => {
   const qs = new URLSearchParams(params).toString();
   return res.redirect(`${env.CLIENT_URL}${path}${qs ? `?${qs}` : ''}`);

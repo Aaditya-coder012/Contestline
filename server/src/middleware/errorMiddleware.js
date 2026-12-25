@@ -5,9 +5,44 @@ const { sendError } = require('../utils/apiResponse');
 
 const notFoundHandler = (req, res) => sendError(res, 404, 'NOT_FOUND', `Route ${req.method} ${req.path} not found`);
 
+function isMongoOfflineError(err) {
+  const name = err?.name || '';
+  const msg = String(err?.message || '');
+  return (
+    name === 'MongooseError' ||
+    name === 'MongoNetworkError' ||
+    name === 'MongoServerSelectionError' ||
+    name === 'MongoNotConnectedError' ||
+    msg.includes('buffering timed out') ||
+    msg.includes('Client must be connected')
+  );
+}
+
 // eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
+  if (isMongoOfflineError(err)) {
+    logger.warn('Database offline — returning fallback response', { path: req.path, method: req.method });
+    if (req.method === 'GET') {
+      if (req.path === '/api/contests' || req.path === '/api/contests/') {
+        return res.json({
+          success: true,
+          data: { contests: [] },
+          meta: {
+            total: 0,
+            page: 1,
+            limit: 20,
+            totalPages: 1,
+            serverTime: new Date().toISOString(),
+            sourceHealth: { lastSuccessAt: null, lastAttemptAt: null, lastError: 'Database offline', stale: true },
+          },
+        });
+      }
+      return res.json(req.path.endsWith('s') || req.path.endsWith('s/') ? [] : {});
+    }
+    return sendError(res, 503, 'DATABASE_OFFLINE', 'Service temporarily unavailable (database offline)');
+  }
+
   let status = 500, code = 'INTERNAL_ERROR', message = 'Something went wrong on our side.', details;
 
   if (err instanceof AppError) ({ status, code, message, details } = err);
@@ -19,7 +54,13 @@ function errorHandler(err, req, res, next) {
   else if (err?.name === 'CastError') { status = 400; code = 'INVALID_ID'; message = 'Invalid identifier'; }
   else if (err?.name === 'ValidationError') { status = 400; code = 'VALIDATION_ERROR'; message = 'Request validation failed'; }
 
-  if (status >= 500) logger.error('Unhandled error', { id: req.id, path: req.path, err });
+  if (status >= 500) {
+    if (err instanceof AppError) {
+      logger.warn('Operational service error', { id: req.id, path: req.path, code, status, message });
+    } else {
+      logger.error('Unhandled error', { id: req.id, path: req.path, err });
+    }
+  }
   return sendError(res, status, code, message, details); // never leaks stacks or internals
 }
 

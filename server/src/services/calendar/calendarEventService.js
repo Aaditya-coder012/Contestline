@@ -17,7 +17,7 @@ function buildEventBody(contest, { reminderMinutes = DEFAULT_REMINDER_MINUTES } 
     `Starts: ${formatInTimeZone(start, 'UTC')}`,
     `Ends: ${formatInTimeZone(end, 'UTC')}`,
     '',
-    'Added and kept up to date by DSA Sync.',
+    'Added and kept up to date by Contestline.',
   ].filter((l) => l !== null).join('\n');
 
   return {
@@ -29,7 +29,7 @@ function buildEventBody(contest, { reminderMinutes = DEFAULT_REMINDER_MINUTES } 
     status: 'confirmed', // 'confirmed' also restores an event we previously deleted
     transparency: cancelled ? 'transparent' : 'opaque',
     reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: reminderMinutes }] },
-    extendedProperties: { private: { dsaSyncContestId: String(contest._id), dsaSync: '1' } },
+    extendedProperties: { private: { contestlineContestId: String(contest._id), contestline: '1' } },
   };
 }
 

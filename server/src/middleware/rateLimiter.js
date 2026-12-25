@@ -12,4 +12,5 @@ module.exports = {
   apiLimiter: make(60 * 1000, 120),
   authLimiter: make(15 * 60 * 1000, 30),
   syncLimiter: make(60 * 1000, 30),
+  aiLimiter: make(60 * 1000, 15),
 };

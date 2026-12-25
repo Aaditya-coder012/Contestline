@@ -2,10 +2,11 @@ const path = require('path');
 const dotenv = require('dotenv');
 const { z } = require('zod');
 
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 if (process.env.NODE_ENV === 'test') {
-  process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:27017/dsa-sync-test';
+  process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:27017/contestline-test';
   process.env.SESSION_SECRET ||= 'test-session-secret-test-session-secret';
   process.env.TOKEN_ENCRYPTION_KEY ||= 'ab'.repeat(32);
 }
@@ -13,47 +14,48 @@ if (process.env.NODE_ENV === 'test') {
 const bool = (def) =>
   z.preprocess((v) => (v === undefined || v === '' ? def : String(v).toLowerCase() === 'true'), z.boolean());
 const optStr = z.string().optional().default('');
+const strWithDefault = (def) =>
+  z.preprocess((v) => (v === undefined || v === '' ? def : v), z.string());
+
+const DEV_SESSION_SECRET = 'contestline-dev-session-secret-0123456789abcdef';
+const DEV_TOKEN_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    PORT: z.coerce.number().int().positive().default(5000),
-    MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
-    CLIENT_URL: z.string().url().default('http://localhost:5173'),
-    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
-    SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
-    TOKEN_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, 'TOKEN_ENCRYPTION_KEY must be 64 hex characters'),
+    PORT: z.coerce.number().int().positive().default(3000),
+    MONGODB_URI: optStr,
+    CLIENT_URL: z.preprocess((v) => (v === undefined || v === '' ? process.env.APP_URL || 'http://localhost:3000' : v), z.string().url()),
+    TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+    SESSION_SECRET: strWithDefault(DEV_SESSION_SECRET).pipe(z.string().min(32, 'SESSION_SECRET must be at least 32 characters')),
+    TOKEN_ENCRYPTION_KEY: strWithDefault(DEV_TOKEN_ENCRYPTION_KEY).pipe(
+      z.string().regex(/^[0-9a-fA-F]{64}$/, 'TOKEN_ENCRYPTION_KEY must be 64 hex characters')
+    ),
     GOOGLE_CLIENT_ID: optStr,
     GOOGLE_CLIENT_SECRET: optStr,
     GOOGLE_AUTH_REDIRECT_URI: optStr,
     GOOGLE_CALENDAR_REDIRECT_URI: optStr,
     CLIST_USERNAME: optStr,
     CLIST_API_KEY: optStr,
-    CLIST_BASE_URL: z.string().url().default('https://clist.by/api/v4/contest/'),
-    CLIST_AUTH_MODE: z.enum(['header', 'query']).default('header'),
+    CLIST_BASE_URL: z.preprocess((v) => (v === undefined || v === '' ? 'https://clist.by/api/v4/contest/' : v), z.string().url()),
+    CLIST_AUTH_MODE: z.preprocess((v) => (v === undefined || v === '' ? 'header' : v), z.enum(['header', 'query'])),
     CLIST_RESOURCE_IDS: optStr,
+    GEMINI_API_KEY: optStr,
     CLIST_LOOKAHEAD_DAYS: z.coerce.number().int().min(1).max(365).default(60),
     ENABLE_JOBS: bool(true),
-    REFRESH_CRON: z.string().default('*/30 * * * *'),
-    CALENDAR_RECOVERY_CRON: z.string().default('*/10 * * * *'),
+    REFRESH_CRON: strWithDefault('*/30 * * * *'),
+    CALENDAR_RECOVERY_CRON: strWithDefault('*/10 * * * *'),
     STALE_AFTER_MINUTES: z.coerce.number().int().min(1).default(90),
     STALE_AFTER_MISSED_REFRESHES: z.coerce.number().int().min(1).default(3),
     STALE_AUTO_CANCEL: bool(false),
     AUTO_CANCEL_AFTER_MISSED_REFRESHES: z.coerce.number().int().min(2).default(12),
-    LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).optional(),
-  })
-  .superRefine((v, ctx) => {
-    if (v.NODE_ENV === 'production') {
-      for (const k of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) {
-        if (!v[k]) ctx.addIssue({ code: 'custom', path: [k], message: `${k} is required in production` });
-      }
-    }
+    LOG_LEVEL: z.preprocess((v) => (v === undefined || v === '' ? undefined : v), z.enum(['debug', 'info', 'warn', 'error', 'silent']).optional()),
   });
 
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
   const lines = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
-  throw new Error(`Invalid environment configuration:\n${lines.join('\n')}\nSee server/.env.example`);
+  throw new Error(`Invalid environment configuration:\n${lines.join('\n')}\nSee .env.example`);
 }
 
 const e = parsed.data;

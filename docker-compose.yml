@@ -2,11 +2,11 @@
 services:
   mongo:
     image: mongo:7
-    container_name: dsa-sync-mongo
+    container_name: contestline-mongo
     restart: unless-stopped
     ports:
       - "27017:27017"
     volumes:
-      - dsa-sync-mongo-data:/data/db
+      - contestline-mongo-data:/data/db
 volumes:
-  dsa-sync-mongo-data:
+  contestline-mongo-data:

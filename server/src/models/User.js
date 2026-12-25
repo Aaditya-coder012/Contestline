@@ -9,6 +9,11 @@ const userSchema = new mongoose.Schema(
     avatar: { type: String, default: '' },
     followedPlatforms: { type: [{ type: String, enum: PLATFORM_IDS }], default: () => [...PLATFORM_IDS] },
     autoSync: { type: Boolean, default: false },
+    handles: {
+      codeforces: { type: String, trim: true, maxlength: 100, default: '' },
+      leetcode: { type: String, trim: true, maxlength: 100, default: '' },
+      codechef: { type: String, trim: true, maxlength: 100, default: '' },
+    },
     // Google Calendar authorization is separate from sign-in. Tokens never leave the server.
     calendar: {
       connected: { type: Boolean, default: false },

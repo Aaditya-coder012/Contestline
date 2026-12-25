@@ -6,8 +6,10 @@ import Spinner from './components/common/Spinner.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import ContestDetailsPage from './pages/ContestDetailsPage.jsx';
+import AnalystPage from './pages/AnalystPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import AuthCallbackPage from './pages/AuthCallbackPage.jsx';
+import FloatingAssistant from './components/assistant/FloatingAssistant.jsx';
 
 function ProtectedRoute({ children }) {
   const { status } = useAuth();
@@ -22,17 +24,19 @@ export default function App() {
     <>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">Skip to content</a>
       <Navbar />
-      <main id="main" className="mx-auto max-w-5xl px-4 py-8">
+      <main id="main" className="mx-auto max-w-6xl px-4 py-8">
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+          <Route path="/analyst" element={<ProtectedRoute><AnalystPage /></ProtectedRoute>} />
           <Route path="/contests/:id" element={<ProtectedRoute><ContestDetailsPage /></ProtectedRoute>} />
           <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
       <Footer />
+      <FloatingAssistant />
     </>
   );
 }

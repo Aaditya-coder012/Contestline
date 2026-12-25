@@ -4,7 +4,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 
 const app = createApp();
-const csrf = { 'X-Requested-With': 'dsa-sync' };
+const csrf = { 'X-Requested-With': 'contestline' };
 
 describe('API (no database)', () => {
   test('health reports degraded when DB is down', async () => {

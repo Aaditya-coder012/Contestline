@@ -1,3 +1,5 @@
+import { getCalendarAccessToken, getIdToken } from './firebaseAuth.js';
+
 const BASE = (import.meta.env?.VITE_API_BASE || '/api').replace(/\/+$/, '');
 
 export class ApiError extends Error {
@@ -14,13 +16,24 @@ export const apiUrl = (path) => `${BASE}${path}`;
 
 async function request(path, { method = 'GET', body, params, signal } = {}) {
   const qs = params ? new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString() : '';
+  const [idToken, calToken] = await Promise.all([
+    getIdToken().catch(() => null),
+    Promise.resolve(getCalendarAccessToken()),
+  ]);
+  const headers = {
+    Accept: 'application/json',
+    'X-Requested-With': 'contestline',
+    ...(body ? { 'Content-Type': 'application/json' } : {}),
+    ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    ...(calToken ? { 'X-Google-Access-Token': calToken } : {}),
+  };
   let res;
   try {
     res = await fetch(`${BASE}${path}${qs ? `?${qs}` : ''}`, {
       method,
       credentials: 'include',
       signal,
-      headers: { Accept: 'application/json', 'X-Requested-With': 'dsa-sync', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
@@ -39,5 +52,6 @@ export const api = {
   get: (path, opts) => request(path, opts),
   post: (path, body, opts) => request(path, { ...opts, method: 'POST', body }),
   put: (path, body, opts) => request(path, { ...opts, method: 'PUT', body }),
+  patch: (path, body, opts) => request(path, { ...opts, method: 'PATCH', body }),
   del: (path, opts) => request(path, { ...opts, method: 'DELETE' }),
 };

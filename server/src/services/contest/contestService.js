@@ -1,4 +1,6 @@
 const env = require('../../config/env');
+const { isDatabaseConnected } = require('../../config/database');
+const memoryStore = require('../fallback/memoryStore');
 const Contest = require('../../models/Contest');
 const CalendarEvent = require('../../models/CalendarEvent');
 const JobState = require('../../models/JobState');
@@ -58,6 +60,7 @@ function serializeContest(c, now = new Date(), sync = null) {
 }
 
 async function getSourceHealth(now = new Date()) {
+  if (!isDatabaseConnected()) return memoryStore.getSourceHealth(now);
   const s = await JobState.findById(JOB_NAME).lean();
   const lastSuccessAt = s?.lastSuccessAt ?? null;
   const ageMin = lastSuccessAt ? (now - lastSuccessAt) / 60000 : Infinity;
@@ -71,6 +74,7 @@ async function getSourceHealth(now = new Date()) {
 
 async function syncStatesFor(userId, contestIds) {
   if (!userId || !contestIds.length) return new Map();
+  if (!isDatabaseConnected()) return memoryStore.getCalendarMappingsForContests(userId, contestIds);
   const rows = await CalendarEvent.find({ userId, contestId: { $in: contestIds } }).select('contestId status syncedAt').lean();
   return new Map(rows.map((r) => [String(r.contestId), r]));
 }
@@ -78,9 +82,18 @@ async function syncStatesFor(userId, contestIds) {
 async function listContests(params, user = null, now = new Date()) {
   const { page, limit, sort } = params;
   const platforms = resolvePlatforms(params.platform, user);
-  const filter = buildFilter({ platforms, status: params.status, from: params.from, to: params.to, q: params.q }, now);
   if (platforms && platforms.length === 0) return { items: [], total: 0, page, limit, sourceHealth: await getSourceHealth(now) };
 
+  if (!isDatabaseConnected()) {
+    const { rows, total, sourceHealth } = await memoryStore.listContests(
+      { platforms, status: params.status, from: params.from, to: params.to, q: params.q, sort, page, limit },
+      now
+    );
+    const states = await syncStatesFor(user?._id, rows.map((r) => r._id));
+    return { items: rows.map((r) => serializeContest(r, now, states.get(String(r._id)))), total, page, limit, sourceHealth };
+  }
+
+  const filter = buildFilter({ platforms, status: params.status, from: params.from, to: params.to, q: params.q }, now);
   const dir = sort === '-startTime' ? -1 : 1;
   const [rows, total, sourceHealth] = await Promise.all([
     Contest.find(filter).sort({ startTime: dir, _id: dir }).skip((page - 1) * limit).limit(limit).lean(),
@@ -91,11 +104,37 @@ async function listContests(params, user = null, now = new Date()) {
   return { items: rows.map((r) => serializeContest(r, now, states.get(String(r._id)))), total, page, limit, sourceHealth };
 }
 
+async function findContestRawById(id) {
+  if (!isDatabaseConnected()) return memoryStore.getContestById(id);
+  return Contest.findById(id).lean();
+}
+
+async function findRawContestsForPlatforms(platforms, now = new Date(), limit = 20) {
+  if (!platforms || !platforms.length) return [];
+  if (!isDatabaseConnected()) {
+    const { rows } = await memoryStore.listContests({ platforms, status: 'active', sort: 'startTime', page: 1, limit }, now);
+    return rows;
+  }
+  return Contest.find({ platform: { $in: platforms }, status: STORED_STATUS.SCHEDULED, endTime: { $gt: now } })
+    .sort({ startTime: 1, _id: 1 })
+    .limit(limit)
+    .lean();
+}
+
 async function getContest(id, user = null, now = new Date()) {
-  const c = await Contest.findById(id).lean();
+  const c = await findContestRawById(id);
   if (!c) throw notFound('Contest not found');
   const states = await syncStatesFor(user?._id, [c._id]);
   return { contest: serializeContest(c, now, states.get(String(c._id))), sourceHealth: await getSourceHealth(now) };
 }
 
-module.exports = { listContests, getContest, serializeContest, buildFilter, resolvePlatforms, getSourceHealth };
+module.exports = {
+  listContests,
+  getContest,
+  findContestRawById,
+  findRawContestsForPlatforms,
+  serializeContest,
+  buildFilter,
+  resolvePlatforms,
+  getSourceHealth,
+};

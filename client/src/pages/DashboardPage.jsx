@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.js';
+import { useCalendar } from '../hooks/useCalendar.js';
 import { useContests } from '../hooks/useContests.js';
 import { useTimezone } from '../hooks/useTimezone.js';
+import { autoSyncCalendar } from '../services/calendarService.js';
+import { getCalendarAccessToken } from '../services/firebaseAuth.js';
 import ContestFilters from '../components/contest/ContestFilters.jsx';
 import ContestList from '../components/contest/ContestList.jsx';
 import Button from '../components/common/Button.jsx';
@@ -13,8 +16,11 @@ const LIMIT = 20;
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { autoSync: triggerAutoSync, busy: syncing } = useCalendar();
   const [tz] = useTimezone();
   const [filters, setFilters] = useState({ platform: 'followed', status: 'active', date: '', q: '', page: 1 });
+  const [autoSyncError, setAutoSyncError] = useState(null);
+  const autoSyncedKey = useRef('');
 
   const params = useMemo(() => {
     const p = { platform: filters.platform, status: filters.status, q: filters.q || undefined, page: filters.page, limit: LIMIT, sort: filters.status === 'completed' ? '-startTime' : 'startTime' };
@@ -24,7 +30,37 @@ export default function DashboardPage() {
 
   const { contests, meta, loading, error, refetch } = useContests(params);
   const health = meta?.sourceHealth;
-  const calendarOff = user && !user.calendar.connected;
+  const calendarOff = Boolean(user && !user.calendar?.connected);
+  const hasCalToken = Boolean(getCalendarAccessToken());
+  const followedSet = useMemo(() => new Set(user?.followedPlatforms ?? []), [user?.followedPlatforms]);
+  const hasPendingAutoSync = Boolean(
+    user?.autoSync
+    && user?.calendar?.connected
+    && !loading
+    && contests.some((c) => c.status !== 'completed' && c.status !== 'cancelled' && followedSet.has(c.platform) && !c.syncState)
+  );
+
+  useEffect(() => {
+    if (!hasPendingAutoSync || !hasCalToken) return;
+    const key = contests.filter((c) => followedSet.has(c.platform) && !c.syncState).map((c) => c.id).join(',');
+    if (!key || autoSyncedKey.current === key) return;
+    autoSyncedKey.current = key;
+    autoSyncCalendar()
+      .then((res) => {
+        if ((res.created || 0) + (res.updated || 0) + (res.restored || 0) > 0) refetch();
+      })
+      .catch(() => {});
+  }, [hasPendingAutoSync, hasCalToken, contests, followedSet, refetch]);
+
+  const runManualAutoSync = async () => {
+    setAutoSyncError(null);
+    try {
+      await triggerAutoSync();
+      refetch();
+    } catch (err) {
+      setAutoSyncError(err?.message || 'Could not sync contests.');
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -45,6 +81,15 @@ export default function DashboardPage() {
           <Link to="/settings" className="font-bold underline">Open settings</Link>
         </div>
       )}
+      {hasPendingAutoSync && !hasCalToken && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-pine/30 bg-pine-soft px-4 py-3 text-sm text-pine-dark">
+          <span>Automatic sync is enabled. Authorize your calendar session to sync upcoming contests now.</span>
+          <Button size="sm" onClick={runManualAutoSync} disabled={syncing}>
+            {syncing ? 'Syncing…' : 'Sync upcoming contests'}
+          </Button>
+        </div>
+      )}
+      {autoSyncError && <p role="alert" className="text-sm text-live">{autoSyncError}</p>}
 
       <ContestFilters filters={filters} onChange={setFilters} />
 

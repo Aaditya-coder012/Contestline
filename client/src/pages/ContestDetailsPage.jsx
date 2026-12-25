@@ -10,6 +10,7 @@ import { getPlatform } from '../constants/platforms.js';
 import Button from '../components/common/Button.jsx';
 import Spinner from '../components/common/Spinner.jsx';
 import ErrorState from '../components/common/ErrorState.jsx';
+import Modal from '../components/common/Modal.jsx';
 import ContestCountdown from '../components/contest/ContestCountdown.jsx';
 import SyncStatus from '../components/contest/SyncStatus.jsx';
 import CalendarButton from '../components/calendar/CalendarButton.jsx';
@@ -21,6 +22,7 @@ export default function ContestDetailsPage() {
   const [state, setState] = useState({ contest: null, loading: true, error: null });
   const [syncState, setSyncState] = useState(null);
   const [note, setNote] = useState('');
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 
   const load = useCallback(() => {
     setState({ contest: null, loading: true, error: null });
@@ -37,7 +39,9 @@ export default function ContestDetailsPage() {
   if (error) return <ErrorState title={error.status === 404 ? 'Contest not found' : 'Could not load this contest'} message={error.message} onRetry={error.status === 404 ? undefined : load} />;
 
   const platform = getPlatform(contest.platform);
+  const safeHref = /^https?:\/\//i.test(contest.url) ? contest.url : '#';
   const onRemove = async () => {
+    setConfirmRemoveOpen(false);
     try { await remove(contest.id); setSyncState({ status: 'deleted' }); setNote('Removed from your calendar.'); }
     catch (e) { setNote(e.message); }
   };
@@ -77,11 +81,21 @@ export default function ContestDetailsPage() {
       </dl>
 
       <div className="flex flex-wrap items-start gap-3">
-        <Button as="a" variant="secondary" href={contest.url} target="_blank" rel="noopener noreferrer">View Contest</Button>
+        <Button as="a" variant="secondary" href={safeHref} target="_blank" rel="noopener noreferrer">View Contest</Button>
         <CalendarButton contest={contest} syncState={syncState} onChange={setSyncState} size="md" />
-        {isOnCalendar(syncState) && <Button variant="danger" disabled={busy} onClick={onRemove}>Remove from calendar</Button>}
+        {isOnCalendar(syncState) && <Button variant="danger" disabled={busy} onClick={() => setConfirmRemoveOpen(true)}>Remove from calendar</Button>}
       </div>
       <p role="status" className="text-sm text-muted">{note}</p>
+
+      <Modal open={confirmRemoveOpen} title="Remove from Google Calendar?" onClose={() => setConfirmRemoveOpen(false)}>
+        <p className="text-sm text-muted">
+          This will delete the calendar event for <span className="font-semibold text-ink">{contest.title}</span> from your Google Calendar.
+        </p>
+        <div className="mt-5 flex justify-end gap-3">
+          <Button variant="secondary" onClick={() => setConfirmRemoveOpen(false)}>Cancel</Button>
+          <Button variant="danger" disabled={busy} onClick={onRemove}>Confirm remove</Button>
+        </div>
+      </Modal>
     </article>
   );
 }

@@ -34,7 +34,14 @@ export default function AuthCallbackPage() {
   if (failed) {
     return (
       <div className="mx-auto max-w-md space-y-4">
-        <ErrorState title="Sign-in failed" message={failed} onRetry={() => login('/dashboard')} />
+        <ErrorState
+          title="Sign-in failed"
+          message={failed}
+          onRetry={async () => {
+            const u = await login('/dashboard');
+            if (u) navigate('/dashboard', { replace: true });
+          }}
+        />
         <Link to="/" className="text-sm font-semibold text-pine-dark underline">Back to home</Link>
       </div>
     );

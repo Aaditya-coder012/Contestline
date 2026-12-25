@@ -30,7 +30,7 @@ export default function ContestCard({ contest }) {
           <SyncStatus state={syncState} />
         </div>
         <div className="flex shrink-0 items-start gap-2">
-          <Button as="a" variant="secondary" size="sm" href={contest.url} target="_blank" rel="noopener noreferrer">View Contest</Button>
+          <Button as="a" variant="secondary" size="sm" href={/^https?:\/\//i.test(contest.url) ? contest.url : '#'} target="_blank" rel="noopener noreferrer">View Contest</Button>
           <CalendarButton contest={contest} syncState={syncState} onChange={setSyncState} />
         </div>
       </article>

@@ -3,14 +3,24 @@ const env = require('./env');
 const logger = require('./logger');
 
 mongoose.set('strictQuery', true);
+mongoose.set('bufferCommands', false);
 
 async function connectDatabase(uri = env.MONGODB_URI) {
+  if (!uri) {
+    logger.info('MONGODB_URI not configured — running in in-memory fallback mode');
+    return null;
+  }
   mongoose.connection.on('disconnected', () => logger.warn('MongoDB disconnected'));
   mongoose.connection.on('reconnected', () => logger.info('MongoDB reconnected'));
   mongoose.connection.on('error', (err) => logger.error('MongoDB error', { err }));
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000, maxPoolSize: 10 });
-  logger.info('MongoDB connected');
-  return mongoose.connection;
+  try {
+    await mongoose.connect(uri, { serverSelectionTimeoutMS: 3000, maxPoolSize: 10 });
+    logger.info('MongoDB connected');
+    return mongoose.connection;
+  } catch (err) {
+    logger.warn('MongoDB not connected — some persistence features may be unavailable', { message: err.message });
+    return null;
+  }
 }
 
 async function disconnectDatabase() {
