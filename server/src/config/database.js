@@ -6,6 +6,7 @@ mongoose.set('strictQuery', true);
 mongoose.set('bufferCommands', false);
 
 let listenersBound = false;
+let hasConnected = false;
 
 async function connectDatabase(uri = env.MONGODB_URI) {
   if (!uri) {
@@ -14,16 +15,21 @@ async function connectDatabase(uri = env.MONGODB_URI) {
   }
   if (!listenersBound) {
     listenersBound = true;
-    mongoose.connection.on('disconnected', () => logger.warn('MongoDB disconnected'));
+    mongoose.connection.on('disconnected', () => {
+      if (hasConnected) logger.warn('MongoDB disconnected');
+    });
     mongoose.connection.on('reconnected', () => logger.info('MongoDB reconnected'));
-    mongoose.connection.on('error', (err) => logger.error('MongoDB error', { err }));
+    mongoose.connection.on('error', (err) => {
+      if (hasConnected) logger.error('MongoDB error', { err });
+    });
   }
   try {
     await mongoose.connect(uri, { serverSelectionTimeoutMS: 3000, maxPoolSize: 10 });
+    hasConnected = true;
     logger.info('MongoDB connected');
     return mongoose.connection;
   } catch (err) {
-    logger.warn('MongoDB not connected — some persistence features may be unavailable', { message: err.message });
+    logger.warn('MongoDB not connected — running in in-memory fallback mode', { message: err.message });
     return null;
   }
 }

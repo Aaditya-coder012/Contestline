@@ -138,4 +138,28 @@ describe('API (no database)', () => {
       fetchSpy.mockRestore();
     }
   });
+  test('connectDatabase logs a warning (not error) on initial unreachable MongoDB', async () => {
+    const mongoose = require('mongoose');
+    const prevLevel = process.env.LOG_LEVEL;
+    process.env.LOG_LEVEL = 'warn';
+    const chunks = [];
+    const stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation((c) => { chunks.push(c); return true; });
+    const connectSpy = jest.spyOn(mongoose, 'connect').mockImplementationOnce(async () => {
+      mongoose.connection.emit('error', new Error('connect ECONNREFUSED 127.0.0.1:27017'));
+      throw new Error('connect ECONNREFUSED 127.0.0.1:27017');
+    });
+    try {
+      const { connectDatabase } = require('../../src/config/database');
+      const result = await connectDatabase('mongodb://127.0.0.1:27017/test');
+      expect(result).toBeNull();
+      const logs = chunks.join('').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+      expect(logs.some((l) => l.level === 'error')).toBe(false);
+      expect(logs.some((l) => l.level === 'warn')).toBe(true);
+    } finally {
+      connectSpy.mockRestore();
+      stderrSpy.mockRestore();
+      if (prevLevel === undefined) delete process.env.LOG_LEVEL;
+      else process.env.LOG_LEVEL = prevLevel;
+    }
+  });
 });
