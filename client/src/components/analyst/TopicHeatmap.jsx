@@ -144,7 +144,10 @@ export default function TopicHeatmap({ topics = [] }) {
                     <td className="px-4 py-2.5">
                       <button
                         type="button"
-                        onClick={() => setSelected(t)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelected(t);
+                        }}
                         className="text-left font-bold text-ink hover:underline"
                       >
                         {t.topic}
@@ -183,6 +186,11 @@ export default function TopicHeatmap({ topics = [] }) {
               })}
             </tbody>
           </table>
+          {filteredTopics.some((t) => t.problemsAttempted === 0 && t.aggregateSolvedCount > 0) && (
+            <p className="border-t border-line px-4 py-2 text-[11px] text-muted">
+              * Profile tag-summary solved count (per-problem attempt rate unavailable)
+            </p>
+          )}
         </div>
       ) : (
         <div className="space-y-5">
@@ -262,7 +270,11 @@ export default function TopicHeatmap({ topics = [] }) {
               <p className="text-xs font-semibold text-muted">Recent 30 Days & Trend</p>
               <p className="mt-1 text-sm tabular">
                 {active.recentPerformance?.attempted > 0
-                  ? `${active.recentPerformance.solved}/${active.recentPerformance.attempted} (${active.recentPerformance.successRate}%)`
+                  ? `${active.recentPerformance.solved}/${active.recentPerformance.attempted}${
+                      active.recentPerformance.successRate !== null && active.recentPerformance.successRate !== undefined
+                        ? ` (${active.recentPerformance.successRate}%)`
+                        : ''
+                    }`
                   : 'No recent activity'}
                 {active.trend ? ` · ${active.trend}` : ''}
               </p>

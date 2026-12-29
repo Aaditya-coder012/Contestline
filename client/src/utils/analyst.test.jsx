@@ -27,13 +27,31 @@ describe('AI Performance Analyst UI components', () => {
     );
 
     expect(screen.getByText('Simulated')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Reset Simulated Data' }));
     expect(onLoadDemo).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Clear Demo Data' }));
     expect(onClearDemo).toHaveBeenCalledTimes(1);
   });
 
-  test('PerformanceOverview shows submission stats, separate platform cards, and time-range filters', () => {
+  test('HandleImportPanel shows profile solvedCount when problem logs are empty', () => {
+    render(
+      <HandleImportPanel
+        handles={{ codeforces: '', leetcode: 'neal_wu', codechef: '' }}
+        platformStatus={{
+          leetcode: { connected: true, handle: 'neal_wu', contestCount: 51, problemCount: 0, solvedCount: 253 },
+        }}
+        isSimulated={false}
+        syncing={false}
+        importing={false}
+        onSync={vi.fn()}
+        onImport={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/51 contests · 253 solved/i)).toBeInTheDocument();
+  });
+
+  test('PerformanceOverview shows submission stats, separate platform cards, LeetCode difficultyTotals, and time-range filters', () => {
     const onLoadDemo = vi.fn();
     const onTimeRangeChange = vi.fn();
     const { rerender } = render(
@@ -85,7 +103,7 @@ describe('AI Performance Analyst UI components', () => {
           },
           platformBreakdown: [
             { platform: 'codeforces', label: 'Codeforces', handle: 'alice_cf', uniqueSolved: 5, uniqueAttempted: 7, contestsCount: 1, currentRating: 1450, latestRatingChange: 40, successRate: 71, ratingBands: [{ band: '800–1199', attempted: 2, solved: 2 }] },
-            { platform: 'leetcode', label: 'LeetCode', handle: 'alice_lc', uniqueSolved: 2, uniqueAttempted: 3, contestsCount: 1, currentRating: 1700, latestRatingChange: 55, successRate: 67, highestDifficultySolved: 'Medium', difficultyDistribution: { Easy: { solved: 1 }, Medium: { solved: 1 }, Hard: { solved: 0 } } },
+            { platform: 'leetcode', label: 'LeetCode', handle: 'alice_lc', uniqueSolved: 2, uniqueAttempted: 3, contestsCount: 1, currentRating: 1700, latestRatingChange: 55, successRate: 67, highestDifficultySolved: 'Medium', difficultyDistribution: { Easy: { solved: 0 }, Medium: { solved: 0 }, Hard: { solved: 0 } }, difficultyTotals: { Easy: { count: 42 }, Medium: { count: 85 }, Hard: { count: 17 } } },
           ],
           ratingProgression: [
             { platform: 'codeforces', externalId: '1', contestName: 'CF 1', date: '2026-10-01T00:00:00Z', newRating: 1400, ratingChange: 40 },
@@ -106,8 +124,53 @@ describe('AI Performance Analyst UI components', () => {
     expect(screen.getByText('Platform-Wise Statistics')).toBeInTheDocument();
     expect(screen.getByText('1450')).toBeInTheDocument();
     expect(screen.getAllByText('1700').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('All-time Solved Totals')).toBeInTheDocument();
+    expect(screen.getByText(/Easy 42 · Medium 85 · Hard 17/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '7D' }));
     expect(onTimeRangeChange).toHaveBeenCalledWith('7d');
+  });
+
+  test('PerformanceOverview renders submission volume activity bars and offers View All time activity when short range is empty', () => {
+    const onTimeRangeChange = vi.fn();
+    render(
+      <PerformanceOverview
+        timeRange="7d"
+        onTimeRangeChange={onTimeRangeChange}
+        analytics={{
+          dataAvailability: { hasAnyData: true, hasContestData: true, hasProblemData: true, hasAttemptVerdictData: false },
+          overall: {
+            totalContests: 2,
+            totalProblemsAttempted: 0,
+            totalProblemsSolved: 253,
+            overallSuccessRate: null,
+            overallAcceptanceRate: null,
+            consistency: { label: 'Insufficient Data' },
+            practiceConsistency: { totalActiveDays: 55, totalActiveWeeks: 18, activeDaysLast30d: 4 },
+            recentVsHistorical: { accuracyTrend: 'Insufficient Data' },
+          },
+          platformBreakdown: [],
+          ratingProgression: [],
+          difficultyAnalysis: [],
+          trendsByRange: {
+            '7d': { problemsSolved: 0, problemsAttempted: 0, contestsCount: 0, activityMode: 'none', activityBuckets: [] },
+            all: {
+              problemsSolved: 0,
+              problemsAttempted: 0,
+              contestsCount: 2,
+              activityMode: 'submissions',
+              activitySummary: { totalSubmissions: 12, activeDays: 3 },
+              activityBuckets: [
+                { period: '2026-11', count: 5, attempted: 0, solved: 0, successRate: null },
+                { period: '2026-12', count: 7, attempted: 0, solved: 0, successRate: null },
+              ],
+            },
+          },
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'View All time activity' }));
+    expect(onTimeRangeChange).toHaveBeenCalledWith('all');
   });
 
   test('TopicHeatmap supports table filters, heatmap toggle, and inspecting any topic', () => {

@@ -1,7 +1,7 @@
 const { normalizeRecord, normalizePlatform } = require('../../src/services/contest/contestNormalizationService');
 const { validateContest } = require('../../src/validators/contestValidator');
 const { classifyRecords } = require('../../src/services/contest/contestRefreshService');
-const { buildFilter, resolvePlatforms } = require('../../src/services/contest/contestService');
+const { buildFilter, resolvePlatforms, summarizeActiveRows, inferContestDifficulty } = require('../../src/services/contest/contestService');
 const { deriveStatus } = require('../../src/constants/contestStatus');
 const page = require('../fixtures/clistPage.json');
 const ClistAdapter = require('../../src/adapters/clist/ClistAdapter');
@@ -13,7 +13,8 @@ describe('normalization', () => {
     expect(normalizePlatform('codeforces.com')).toBe('codeforces');
     expect(normalizePlatform('www.codechef.com')).toBe('codechef');
     expect(normalizePlatform('https://leetcode.com/contest')).toBe('leetcode');
-    expect(normalizePlatform('atcoder.jp')).toBeNull();
+    expect(normalizePlatform('atcoder.jp')).toBe('atcoder');
+    expect(normalizePlatform('topcoder.com')).toBeNull();
     expect(normalizePlatform('notcodeforces.com')).toBeNull();
   });
   test('canonical contest with derived duration', () => {
@@ -27,8 +28,9 @@ describe('normalization', () => {
     expect(contest.endTime.toISOString()).toBe('2026-12-16T17:00:00.000Z');
     expect(contest.duration).toBe(9000);
   });
-  test('unsupported platform is skipped, malformed is an error', () => {
-    expect(normalizeRecord(raw(3))).toEqual({ skipped: true, reason: 'unsupported_platform' });
+  test('AtCoder record normalizes cleanly, unknown platform is skipped, malformed is an error', () => {
+    expect(normalizeRecord(raw(3)).contest).toMatchObject({ platform: 'atcoder', externalId: '1004', duration: 6000 });
+    expect(normalizeRecord({ ...raw(3), resourceHost: 'topcoder.com' })).toEqual({ skipped: true, reason: 'unsupported_platform' });
     expect(normalizeRecord(raw(4)).error).toMatch(/invalid start/);
   });
   test('hash changes when time changes, not when unrelated', () => {
@@ -81,7 +83,7 @@ describe('contest query building', () => {
     expect(resolvePlatforms(undefined, null)).toBeNull();
     expect(resolvePlatforms(undefined, { followedPlatforms: ['leetcode'] })).toEqual(['leetcode']);
     expect(resolvePlatforms('all', { followedPlatforms: ['leetcode'] })).toBeNull();
-    expect(resolvePlatforms('codeforces,codechef', null)).toEqual(['codeforces', 'codechef']);
+    expect(resolvePlatforms('codeforces,codechef,atcoder', null)).toEqual(['codeforces', 'codechef', 'atcoder']);
   });
   test('derived status', () => {
     const c = { status: 'scheduled', startTime: new Date('2026-12-12T01:00:00Z'), endTime: new Date('2026-12-12T03:00:00Z') };
@@ -89,5 +91,40 @@ describe('contest query building', () => {
     expect(deriveStatus(c, new Date('2026-12-12T02:00:00Z'))).toBe('live');
     expect(deriveStatus(c, new Date('2026-12-12T04:00:00Z'))).toBe('completed');
     expect(deriveStatus({ ...c, status: 'cancelled' }, now)).toBe('cancelled');
+  });
+  test('dashboard summary aggregates upcoming, live, synced, thisWeek, and nextContest accurately', () => {
+    const baseNow = new Date('2026-12-29T12:00:00Z');
+    const rows = [
+      { _id: 'past', title: 'Old', platform: 'codeforces', startTime: new Date('2026-12-29T08:00:00Z'), endTime: new Date('2026-12-29T10:00:00Z') },
+      { _id: 'live1', title: 'Live Round', platform: 'leetcode', startTime: new Date('2026-12-29T11:30:00Z'), endTime: new Date('2026-12-29T13:30:00Z') },
+      { _id: 'up1', title: 'Round 101', platform: 'codeforces', startTime: new Date('2026-12-29T16:00:00Z'), endTime: new Date('2026-12-29T18:00:00Z') },
+      { _id: 'up2', title: 'Starters 200', platform: 'codechef', startTime: new Date('2027-01-10T14:30:00Z'), endTime: new Date('2027-01-10T16:30:00Z') },
+    ];
+    const syncMap = new Map([
+      ['live1', { status: 'synced' }],
+      ['up1', { status: 'synced' }],
+      ['up2', { status: 'error' }],
+    ]);
+    const summary = summarizeActiveRows(rows, syncMap, baseNow);
+    expect(summary).toMatchObject({
+      upcoming: 2,
+      live: 1,
+      active: 3,
+      syncedUpcoming: 2,
+      thisWeek: 2,
+    });
+    expect(summary.nextContest).toMatchObject({
+      id: 'up1',
+      title: 'Round 101',
+      platform: 'codeforces',
+      platformName: 'Codeforces',
+    });
+    expect(summary.forecast.totalInMonth).toBe(3);
+    expect(summary.forecast.weekly[0]).toMatchObject({ leetcode: 1, codeforces: 1, total: 2 });
+    expect(summary.forecast.weekly[1]).toMatchObject({ codechef: 1, total: 1 });
+    expect(inferContestDifficulty('Codeforces Round 999 (Div. 3)')).toBe('Beginner');
+    expect(inferContestDifficulty('Codeforces Round 999 (Div. 2)')).toBe('Intermediate');
+    expect(inferContestDifficulty('AtCoder Heuristic Contest 077')).toBe('Advanced');
+    expect(inferContestDifficulty('Special Invitational')).toBe('Open');
   });
 });

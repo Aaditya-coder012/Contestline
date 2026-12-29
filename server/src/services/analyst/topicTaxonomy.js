@@ -119,7 +119,6 @@ const TOPIC_MULTI_MAP = new Map([
   ['tries', ['Trie']],
   ['segment tree', ['Segment Tree']],
   ['segment trees', ['Segment Tree']],
-  ['data structures', ['Segment Tree']],
   ['fenwick tree', ['Fenwick Tree']],
   ['binary indexed tree', ['Fenwick Tree']],
   ['disjoint set union', ['Disjoint Set Union']],

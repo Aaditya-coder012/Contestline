@@ -5,7 +5,8 @@ const PLATFORM_META = {
   codeforces: { stroke: 'rgb(var(--color-cf))', label: 'Codeforces' },
   leetcode: { stroke: 'rgb(var(--color-lc))', label: 'LeetCode' },
   codechef: { stroke: 'rgb(var(--color-cc))', label: 'CodeChef' },
-  manual: { stroke: 'rgb(var(--color-pine))', label: 'Manual' },
+  atcoder: { stroke: 'rgb(var(--color-ac))', label: 'AtCoder' },
+  manual: { stroke: 'rgb(var(--color-pine))', label: 'Manual Import' },
 };
 
 const RANGE_OPTIONS = [
@@ -131,30 +132,70 @@ function RatingProgressionChart({ points, onLoadDemo, demoBusy }) {
   );
 }
 
-function AcceptanceChart({ buckets }) {
+function formatPeriodLabel(period) {
+  const s = String(period || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(5);
+  if (/^\d{4}-\d{2}$/.test(s)) return s.slice(2);
+  return s;
+}
+
+function AcceptanceChart({ buckets, mode = 'verified', canExpandToAll = false, onShowAll }) {
   if (!buckets || buckets.length === 0) {
     return (
-      <div className="flex h-48 items-center justify-center rounded-md border border-dashed border-line bg-paper/40 p-4 text-center text-sm text-muted">
-        Timestamped submission trend unavailable for this period.
+      <div className="flex h-48 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line bg-paper/40 p-4 text-center text-sm text-muted">
+        <p>Timestamped activity trend unavailable for this period.</p>
+        {canExpandToAll && onShowAll && (
+          <button
+            type="button"
+            onClick={onShowAll}
+            className="text-xs font-semibold text-pine hover:underline"
+          >
+            View All time activity
+          </button>
+        )}
       </div>
     );
   }
 
+  const isCountMode = mode === 'submissions' || mode === 'recent-ac' || mode === 'contests';
+  const maxCount = isCountMode ? Math.max(1, ...buckets.map((b) => Number(b.count) || 0)) : 100;
+
   return (
-    <div className="flex h-48 items-end gap-2 pt-4">
+    <div className="flex h-48 items-end gap-2 pt-4" role="img" aria-label="Activity and acceptance trend chart">
       {buckets.map((b) => {
-        const pct = b.successRate ?? 0;
+        if (isCountMode) {
+          const val = Number(b.count) || 0;
+          const pct = Math.max(6, Math.round((val / maxCount) * 100));
+          const unit =
+            mode === 'submissions' ? 'submissions' : mode === 'recent-ac' ? 'AC solves' : val === 1 ? 'contest' : 'contests';
+          return (
+            <div key={b.period} className="flex flex-1 flex-col items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-ink tabular">{val}</span>
+              <div className="flex h-32 w-full max-w-[34px] items-end rounded-t bg-paper">
+                <div
+                  className="w-full rounded-t bg-pine transition-all"
+                  style={{ height: `${pct}%` }}
+                  title={`${b.period}: ${val} ${unit}`}
+                />
+              </div>
+              <span className="text-[10px] text-muted tabular">{formatPeriodLabel(b.period)}</span>
+            </div>
+          );
+        }
+
+        const hasRate = b.successRate !== null && b.successRate !== undefined;
+        const pct = hasRate ? b.successRate : 0;
         return (
           <div key={b.period} className="flex flex-1 flex-col items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-ink tabular">{pct}%</span>
+            <span className="text-[11px] font-semibold text-ink tabular">{hasRate ? `${pct}%` : '—'}</span>
             <div className="flex h-32 w-full max-w-[34px] items-end rounded-t bg-paper">
               <div
                 className="w-full rounded-t bg-pine transition-all"
-                style={{ height: `${Math.max(4, pct)}%` }}
-                title={`${b.period}: ${b.solved}/${b.attempted} (${pct}%)`}
+                style={{ height: `${hasRate ? Math.max(4, pct) : 4}%`, opacity: hasRate ? 1 : 0.3 }}
+                title={`${b.period}: ${b.solved}/${b.attempted} (${hasRate ? `${pct}%` : 'N/A'})`}
               />
             </div>
-            <span className="text-[10px] text-muted tabular">{String(b.period).slice(2)}</span>
+            <span className="text-[10px] text-muted tabular">{formatPeriodLabel(b.period)}</span>
           </div>
         );
       })}
@@ -182,7 +223,13 @@ export default function PerformanceOverview({
   const diffRows = analytics?.difficultyAnalysis || [];
   const platformBreakdown = analytics?.platformBreakdown || [];
   const activeTrend = analytics?.trendsByRange?.[activeRange] || null;
-  const activityBuckets = activeTrend?.monthlyActivity || analytics?.acceptanceOverTime || [];
+  const allTrend = analytics?.trendsByRange?.all || null;
+  const activityBuckets = activeTrend?.activityBuckets || activeTrend?.monthlyActivity || analytics?.acceptanceOverTime || [];
+  const activityMode = activeTrend?.activityMode || (activityBuckets.length > 0 ? 'verified' : 'none');
+  const canExpandToAll =
+    activeRange !== 'all' &&
+    activityBuckets.length === 0 &&
+    ((allTrend?.activityBuckets || allTrend?.monthlyActivity || []).length > 0);
   const practiceConsistency = overall.practiceConsistency || {};
 
   const fmtPct = (v) => (v === null || v === undefined ? 'Unavailable' : `${v}%`);
@@ -196,9 +243,11 @@ export default function PerformanceOverview({
 
   const uniqueSolvedCaption = !avail.hasProblemData
     ? 'No problem-level logs synced yet'
-    : avail.hasAttemptVerdictData
-      ? 'Deduplicated solved / attempted'
-      : 'Attempt rate unavailable (AC-only feed)';
+    : avail.hasProfileTotals
+      ? 'Includes profile totals across synced platforms'
+      : avail.hasAttemptVerdictData
+        ? 'Deduplicated solved / attempted'
+        : 'Attempt rate unavailable (AC-only feed)';
 
   return (
     <section id="overview" className="space-y-5" aria-labelledby="overview-heading">
@@ -238,7 +287,7 @@ export default function PerformanceOverview({
               : avail.hasAttemptVerdictData ? '0%' : 'Unavailable'}
           </p>
           <p className="mt-1 text-xs text-muted tabular">
-            {avail.hasAttemptVerdictData && overall.totalSubmissions > 0
+            {overall.totalSubmissions > 0
               ? `${overall.acceptedSubmissions} AC / ${overall.totalSubmissions} total (${overall.unsuccessfulSubmissions} failed)`
               : 'Requires attempt/verdict logs'}
           </p>
@@ -286,10 +335,10 @@ export default function PerformanceOverview({
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="font-bold">Platform-Wise Statistics</h3>
             <span className="text-xs text-muted">
-              LeetCode, Codeforces, and CodeChef metrics & ratings are reported separately per platform scale.
+              Each platform&apos;s metrics &amp; ratings are reported separately on its own native scale.
             </span>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {platformBreakdown.map((p) => (
               <div key={p.platform} className="rounded-md border border-line bg-paper/40 p-4">
                 <div className="flex items-center justify-between gap-2">
@@ -297,16 +346,25 @@ export default function PerformanceOverview({
                     <h4 className="font-bold text-ink">{p.label}</h4>
                     <p className="text-xs text-muted">
                       {p.handle ? `@${p.handle}` : 'Not connected'}
+                      {p.rankTitle ? ` · ${p.rankTitle}` : ''}
                     </p>
                   </div>
                   <div className="text-right tabular">
                     <p className="text-lg font-extrabold text-ink">
                       {typeof p.currentRating === 'number' ? p.currentRating : 'Unrated'}
                     </p>
-                    {typeof p.latestRatingChange === 'number' && (
+                    {typeof p.latestRatingChange === 'number' ? (
                       <p className={`text-xs font-semibold ${p.latestRatingChange >= 0 ? 'text-pine-dark' : 'text-live'}`}>
                         {p.latestRatingChange >= 0 ? `+${p.latestRatingChange}` : p.latestRatingChange} last round
                       </p>
+                    ) : typeof p.topPercentage === 'number' ? (
+                      <p className="text-xs text-muted">Top {p.topPercentage}%</p>
+                    ) : null}
+                    {typeof p.maxRating === 'number' && (
+                      <p className="text-[11px] text-muted">Peak {p.maxRating}</p>
+                    )}
+                    {typeof p.globalRanking === 'number' && (
+                      <p className="text-[11px] text-muted">Rank #{p.globalRanking.toLocaleString()}</p>
                     )}
                   </div>
                 </div>
@@ -339,6 +397,18 @@ export default function PerformanceOverview({
                       ))}
                     </div>
                   </div>
+                ) : p.difficultyTotals && (p.difficultyTotals.Easy || p.difficultyTotals.Medium || p.difficultyTotals.Hard) ? (
+                  <div className="mt-3 border-t border-line pt-2.5 text-[11px] text-muted tabular">
+                    <p className="mb-0.5 font-semibold text-ink">All-time Solved Totals</p>
+                    {['Easy', 'Medium', 'Hard']
+                      .map((tier) => {
+                        const row = p.difficultyTotals[tier];
+                        const count = row?.count ?? 0;
+                        const attempted = row?.attempted;
+                        return attempted ? `${tier} ${count}/${attempted}` : `${tier} ${count}`;
+                      })
+                      .join(' · ')}
+                  </div>
                 ) : (
                   <div className="mt-3 border-t border-line pt-2.5 text-[11px] text-muted tabular">
                     Easy {p.difficultyDistribution?.Easy?.solved || 0} · Medium {p.difficultyDistribution?.Medium?.solved || 0} · Hard {p.difficultyDistribution?.Hard?.solved || 0}
@@ -366,9 +436,21 @@ export default function PerformanceOverview({
             <div>
               <h3 className="font-bold">Activity & Acceptance Trend</h3>
               <p className="text-xs text-muted tabular">
-                {activeTrend
-                  ? `${activeTrend.problemsSolved}/${activeTrend.problemsAttempted} solved (${activeTrend.acceptanceRate ?? 'N/A'}%) · ${activeTrend.contestsCount} contests`
-                  : 'Unique solved / attempted'}
+                {!activeTrend
+                  ? 'Unique solved / attempted'
+                  : activityMode === 'verified'
+                    ? `${activeTrend.problemsSolved}/${activeTrend.problemsAttempted} solved (${activeTrend.acceptanceRate !== null && activeTrend.acceptanceRate !== undefined ? `${activeTrend.acceptanceRate}%` : 'rate N/A'}) · ${activeTrend.contestsCount} contests`
+                    : activityMode === 'submissions'
+                      ? `${activeTrend.activitySummary?.totalSubmissions ?? 0} submissions across ${activeTrend.activitySummary?.activeDays ?? 0} active days · ${activeTrend.contestsCount} contests`
+                      : activityMode === 'contest-problems'
+                        ? `Contest problems: ${activeTrend.activitySummary?.solved ?? 0}/${activeTrend.activitySummary?.attempted ?? 0}${activeTrend.activitySummary?.successRate !== null && activeTrend.activitySummary?.successRate !== undefined ? ` (${activeTrend.activitySummary.successRate}%)` : ''} · ${activeTrend.contestsCount} contests`
+                        : activityMode === 'recent-ac'
+                          ? `${activeTrend.activitySummary?.solved ?? activeTrend.problemsSolved} recent AC solves (attempt rate unavailable) · ${activeTrend.contestsCount} contests`
+                          : activityMode === 'contests'
+                            ? `${activeTrend.contestsCount} contests participated (per-problem trend unavailable)`
+                            : activeTrend.problemsAttempted > 0
+                              ? `${activeTrend.problemsSolved}/${activeTrend.problemsAttempted} solved · ${activeTrend.contestsCount} contests`
+                              : `${activeTrend.problemsSolved} solved (AC-only feed) · ${activeTrend.contestsCount} contests`}
               </p>
             </div>
             <div className="flex flex-wrap gap-1" role="group" aria-label="Trend time range">
@@ -390,7 +472,12 @@ export default function PerformanceOverview({
             </div>
           </div>
 
-          <AcceptanceChart buckets={activityBuckets} />
+          <AcceptanceChart
+            buckets={activityBuckets}
+            mode={activityMode}
+            canExpandToAll={canExpandToAll}
+            onShowAll={() => handleRangeChange('all')}
+          />
 
           {activeTrend && (activeTrend.improvingTopics?.length > 0 || activeTrend.decliningTopics?.length > 0) && (
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-2.5 text-xs text-muted">

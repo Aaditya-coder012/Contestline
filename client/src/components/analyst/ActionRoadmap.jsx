@@ -7,6 +7,8 @@ const PRIORITY_STYLE = {
   Low: 'text-pine-dark font-semibold',
 };
 
+const safeHref = (url) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '#');
+
 export default function ActionRoadmap({
   latestReport,
   reportStale,
@@ -66,7 +68,7 @@ export default function ActionRoadmap({
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <a
-                      href={p.url}
+                      href={safeHref(p.url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="font-bold text-pine-dark hover:underline"
@@ -86,7 +88,7 @@ export default function ActionRoadmap({
                 <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2 text-[11px]">
                   <span className="font-semibold text-muted">{p.priority}</span>
                   <a
-                    href={p.url}
+                    href={safeHref(p.url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-semibold text-pine-dark hover:underline"

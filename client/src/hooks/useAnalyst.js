@@ -163,15 +163,22 @@ export function useAnalyst() {
       const res = await clearDemoAnalystData();
       setOfflineMode(false);
       setOverview(res.data);
+      setReports([]);
       setActionNotice('Cleared simulated dataset. Enter live handles or import CSV/JSON anytime.');
       return res.data;
     } catch (err) {
       if (err.code === 'NETWORK_ERROR') {
+        setReports([]);
+        setMessages([]);
         setOverview((prev) =>
           prev
             ? {
                 ...prev,
                 handles: { codeforces: '', leetcode: '', codechef: '' },
+                latestReport: null,
+                reportStale: false,
+                comparison: null,
+                reportCount: 0,
                 analytics: {
                   ...prev.analytics,
                   isSimulated: false,
@@ -181,14 +188,46 @@ export function useAnalyst() {
                     hasProblemData: false,
                     hasAttemptVerdictData: false,
                     hasLeetCodeTagAggregates: false,
+                    hasProfileTotals: false,
+                    hasActivityTrendData: false,
                   },
+                  overall: {
+                    totalContests: 0,
+                    totalProblemsAttempted: 0,
+                    totalProblemsSolved: 0,
+                    totalSubmissions: null,
+                    acceptedSubmissions: null,
+                    unsuccessfulSubmissions: null,
+                    overallAcceptanceRate: null,
+                    overallSuccessRate: null,
+                    averageProblemsSolvedPerContest: null,
+                    consistency: { label: 'Insufficient Data', stdDev: null, positiveRate: null },
+                    practiceConsistency: { totalActiveDays: 0, totalActiveWeeks: 0, activeDaysLast30d: 0 },
+                    highestDifficultySolved: { summary: null },
+                    mostPracticedTopic: null,
+                    recentVsHistorical: { accuracyTrend: 'Insufficient Data' },
+                    latestRatings: {},
+                  },
+                  platformStatus: {},
                   platformBreakdown: [],
                   ratingProgression: [],
                   acceptanceOverTime: [],
+                  trendsByRange: {},
+                  difficultyAnalysis: [],
+                  difficultyTransition: null,
+                  comfortableDifficulty: null,
+                  topics: [],
                   strengths: [],
                   weaknesses: [],
                   notPracticedTopics: [],
                   recommendedProblems: [],
+                  problemSolvingAnalysis: {
+                    verdictTotals: {},
+                    multiAttemptProblems: 0,
+                    slowSolveCount: 0,
+                    observedBehavior: [],
+                    possibleExplanations: [],
+                  },
                 },
               }
             : prev

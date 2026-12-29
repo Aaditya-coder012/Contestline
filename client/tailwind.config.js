@@ -27,6 +27,7 @@ export default {
         cf: 'rgb(var(--color-cf) / <alpha-value>)',
         lc: 'rgb(var(--color-lc) / <alpha-value>)',
         cc: 'rgb(var(--color-cc) / <alpha-value>)',
+        ac: 'rgb(var(--color-ac) / <alpha-value>)',
       },
       fontFamily: { sans: ['"Schibsted Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
       boxShadow: { card: 'var(--shadow-card)' },

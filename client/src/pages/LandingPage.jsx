@@ -12,7 +12,7 @@ import Spinner from '../components/common/Spinner.jsx';
 import ContestCountdown from '../components/contest/ContestCountdown.jsx';
 
 const STEPS = [
-  { title: 'Pick your platforms', text: 'Follow Codeforces, LeetCode and CodeChef. Everything else stays out of your way.' },
+  { title: 'Pick your platforms', text: 'Follow Codeforces, LeetCode, CodeChef, and AtCoder. Everything else stays out of your way.' },
   { title: 'See what is next', text: 'One list in your own timezone, with a countdown and the contest link.' },
   { title: 'Stay on your calendar', text: 'Add a contest in one click, or let Contestline add them for you. Each event reminds you an hour before. If a contest moves, your event moves with it.' },
 ];
@@ -43,7 +43,7 @@ export default function LandingPage() {
   }, []);
 
   const onSignIn = async () => {
-    const u = await login('/dashboard');
+    const u = await login();
     if (u) navigate('/dashboard', { replace: true });
   };
 
@@ -54,7 +54,7 @@ export default function LandingPage() {
       <section className="grid items-center gap-10 md:grid-cols-[1.2fr_1fr]">
         <div>
           <h1 className="text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">Every coding contest, already on your calendar.</h1>
-          <p className="mt-5 max-w-prose text-lg text-muted">Contestline gathers upcoming contests from Codeforces, LeetCode and CodeChef, adds the ones you care about to Google Calendar, and analyzes your contest performance.</p>
+          <p className="mt-5 max-w-prose text-lg text-muted">Contestline gathers upcoming contests from Codeforces, LeetCode, CodeChef, and AtCoder, adds the ones you care about to Google Calendar, and analyzes your contest performance.</p>
           <div className="mt-8 flex flex-wrap items-center gap-4">
             {isAuthed ? (
               <>

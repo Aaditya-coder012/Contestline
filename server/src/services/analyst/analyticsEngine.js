@@ -14,6 +14,18 @@ function roundPct(num, den) {
   return Math.round((num / den) * 100);
 }
 
+function getValidTimestampMs(value) {
+  if (!value) return null;
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function parsePositiveNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
 function getDifficultyRange(dist) {
   const tiers = ['Easy', 'Medium', 'Hard'].filter((t) => (dist[t] || 0) > 0);
   if (!tiers.length) return 'Mixed / Unrated';
@@ -66,29 +78,44 @@ function computeConsistency(contests) {
   return { label, stdDev, positiveRate };
 }
 
-function computePracticeConsistency(problems, now) {
+function getIsoWeekKey(d) {
+  const jan1 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNum = Math.ceil(((d - jan1) / 86400000 + jan1.getUTCDay() + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNum).padStart(2, '0')}`;
+}
+
+function getWeekStartKey(d) {
+  const day = d.getUTCDay();
+  const diff = (day === 0 ? -6 : 1) - day;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + diff)).toISOString().slice(0, 10);
+}
+
+function computePracticeConsistency(problems, now, activityCalendar = [], contests = []) {
   const daySet = new Set();
   const weekSet = new Set();
   const cutoff30 = now.getTime() - 30 * 86400 * 1000;
-  let activeDays30 = 0;
   const day30Set = new Set();
 
-  for (const p of problems) {
-    if (!p.timestamp) continue;
-    const d = new Date(p.timestamp);
-    if (Number.isNaN(d.getTime())) continue;
+  const recordDate = (rawDate) => {
+    const ms = getValidTimestampMs(rawDate);
+    if (ms === null) return;
+    const d = new Date(ms);
     const dayKey = d.toISOString().slice(0, 10);
     daySet.add(dayKey);
-    const jan1 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    const weekNum = Math.ceil(((d - jan1) / 86400000 + jan1.getUTCDay() + 1) / 7);
-    weekSet.add(`${d.getUTCFullYear()}-W${String(weekNum).padStart(2, '0')}`);
-    if (d.getTime() >= cutoff30) day30Set.add(dayKey);
+    weekSet.add(getIsoWeekKey(d));
+    if (ms >= cutoff30) day30Set.add(dayKey);
+  };
+
+  for (const p of problems) recordDate(p.timestamp);
+  for (const item of activityCalendar) {
+    if (item?.date && (Number(item.count) || 0) > 0) recordDate(`${item.date}T00:00:00.000Z`);
   }
-  activeDays30 = day30Set.size;
+  for (const c of contests) recordDate(c.date);
+
   return {
     totalActiveDays: daySet.size,
     totalActiveWeeks: weekSet.size,
-    activeDaysLast30d: activeDays30,
+    activeDaysLast30d: day30Set.size,
   };
 }
 
@@ -113,45 +140,60 @@ function highestDifficultyForProblems(list, platform) {
   return best;
 }
 
-function buildTrendForRange({ rangeKey, problems, contests, topics, now }) {
+function buildTrendForRange({ rangeKey, problems, contests, topics, activityCalendar = [], now }) {
   const days = RANGE_DAYS[rangeKey];
   const cutoffMs = days ? now.getTime() - days * 86400 * 1000 : null;
 
   const filteredProblems = cutoffMs
-    ? problems.filter((p) => p.timestamp && new Date(p.timestamp).getTime() >= cutoffMs)
+    ? problems.filter((p) => {
+        const ts = getValidTimestampMs(p.timestamp);
+        return ts !== null && ts >= cutoffMs;
+      })
     : problems;
   const filteredContests = cutoffMs
-    ? contests.filter((c) => c.date && new Date(c.date).getTime() >= cutoffMs)
+    ? contests.filter((c) => {
+        const ts = getValidTimestampMs(c.date);
+        return ts !== null && ts >= cutoffMs;
+      })
     : contests;
+  const filteredCalendar = cutoffMs
+    ? activityCalendar.filter((item) => {
+        const ts = getValidTimestampMs(item?.date ? `${item.date}T00:00:00.000Z` : null);
+        return ts !== null && ts >= cutoffMs && (Number(item.count) || 0) > 0;
+      })
+    : activityCalendar.filter((item) => item?.date && (Number(item.count) || 0) > 0);
 
   const verified = filteredProblems.filter((p) => p.source !== 'leetcode-recent-ac');
   const attempted = verified.length;
-  const solved = verified.length > 0 ? verified.filter((p) => p.solved).length : filteredProblems.filter((p) => p.solved).length;
+  const solved = filteredProblems.filter((p) => p.solved).length;
   const acceptanceRate = roundPct(verified.filter((p) => p.solved).length, verified.length);
 
-  // Weekly & monthly activity buckets
+  // Weekly, daily & monthly verified activity buckets
   const monthBuckets = new Map();
   const weekBuckets = new Map();
+  const dayBuckets = new Map();
 
   for (const p of verified) {
-    if (!p.timestamp) continue;
-    const d = new Date(p.timestamp);
-    if (Number.isNaN(d.getTime())) continue;
+    const ms = getValidTimestampMs(p.timestamp);
+    if (ms === null) continue;
+    const d = new Date(ms);
     const mKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
     if (!monthBuckets.has(mKey)) monthBuckets.set(mKey, { period: mKey, attempted: 0, solved: 0 });
     const mb = monthBuckets.get(mKey);
     mb.attempted += 1;
     if (p.solved) mb.solved += 1;
 
-    // ISO week start (Monday)
-    const day = d.getUTCDay();
-    const diff = (day === 0 ? -6 : 1) - day;
-    const weekStart = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + diff));
-    const wKey = weekStart.toISOString().slice(0, 10);
+    const wKey = getWeekStartKey(d);
     if (!weekBuckets.has(wKey)) weekBuckets.set(wKey, { period: wKey, attempted: 0, solved: 0 });
     const wb = weekBuckets.get(wKey);
     wb.attempted += 1;
     if (p.solved) wb.solved += 1;
+
+    const dKey = d.toISOString().slice(0, 10);
+    if (!dayBuckets.has(dKey)) dayBuckets.set(dKey, { period: dKey, attempted: 0, solved: 0 });
+    const db = dayBuckets.get(dKey);
+    db.attempted += 1;
+    if (p.solved) db.solved += 1;
   }
 
   const monthlyActivity = [...monthBuckets.values()]
@@ -163,6 +205,111 @@ function buildTrendForRange({ rangeKey, problems, contests, topics, now }) {
     .sort((a, b) => a.period.localeCompare(b.period))
     .slice(-12)
     .map((b) => ({ ...b, successRate: roundPct(b.solved, b.attempted) }));
+
+  const dailyActivity = [...dayBuckets.values()]
+    .sort((a, b) => a.period.localeCompare(b.period))
+    .slice(-12)
+    .map((b) => ({ ...b, successRate: roundPct(b.solved, b.attempted) }));
+
+  // Honest fallback activity series for platforms without per-problem error verdicts (LeetCode / CodeChef)
+  let activityMode = 'none';
+  let activityBuckets = [];
+  let activitySummary = null;
+
+  const preferredVerified =
+    rangeKey === '7d' && dailyActivity.length > 1
+      ? dailyActivity
+      : ['7d', '30d'].includes(rangeKey) && weeklyActivity.length > 1
+        ? weeklyActivity
+        : monthlyActivity;
+
+  if (preferredVerified.length > 0) {
+    activityMode = 'verified';
+    activityBuckets = preferredVerified;
+  } else if (filteredCalendar.length > 0) {
+    const calMap = new Map();
+    let totalSubs = 0;
+    for (const item of filteredCalendar) {
+      const count = Number(item.count) || 0;
+      totalSubs += count;
+      const d = new Date(`${item.date}T00:00:00.000Z`);
+      const key =
+        rangeKey === '7d'
+          ? item.date
+          : rangeKey === '30d'
+            ? getWeekStartKey(d)
+            : item.date.slice(0, 7);
+      calMap.set(key, (calMap.get(key) || 0) + count);
+    }
+    activityMode = 'submissions';
+    activityBuckets = [...calMap.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-12)
+      .map(([period, count]) => ({ period, count, attempted: 0, solved: 0, successRate: null }));
+    activitySummary = { totalSubmissions: totalSubs, activeDays: filteredCalendar.length };
+  } else {
+    const contestsWithProblemStats = filteredContests.filter((c) => typeof c.problemsAttempted === 'number' && c.problemsAttempted > 0);
+    const acProblems = filteredProblems.filter((p) => p.source === 'leetcode-recent-ac' && getValidTimestampMs(p.timestamp) !== null);
+
+    if (contestsWithProblemStats.length > 0) {
+      const cMap = new Map();
+      let cSolved = 0;
+      let cAttempted = 0;
+      for (const c of contestsWithProblemStats) {
+        const d = new Date(getValidTimestampMs(c.date));
+        const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        if (!cMap.has(key)) cMap.set(key, { period: key, solved: 0, attempted: 0 });
+        const b = cMap.get(key);
+        const s = Number(c.problemsSolved) || 0;
+        const a = Number(c.problemsAttempted) || 0;
+        b.solved += s;
+        b.attempted += a;
+        cSolved += s;
+        cAttempted += a;
+      }
+      activityMode = 'contest-problems';
+      activityBuckets = [...cMap.values()]
+        .sort((a, b) => a.period.localeCompare(b.period))
+        .slice(-12)
+        .map((b) => ({ ...b, successRate: roundPct(b.solved, b.attempted) }));
+      activitySummary = { solved: cSolved, attempted: cAttempted, successRate: roundPct(cSolved, cAttempted) };
+    } else if (acProblems.length > 0) {
+      const acMap = new Map();
+      for (const p of acProblems) {
+        const d = new Date(getValidTimestampMs(p.timestamp));
+        const key =
+          rangeKey === '7d'
+            ? d.toISOString().slice(0, 10)
+            : rangeKey === '30d'
+              ? getWeekStartKey(d)
+              : `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        acMap.set(key, (acMap.get(key) || 0) + 1);
+      }
+      activityMode = 'recent-ac';
+      activityBuckets = [...acMap.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .slice(-12)
+        .map(([period, count]) => ({ period, count, attempted: 0, solved: count, successRate: null }));
+      activitySummary = { solved: acProblems.length };
+    } else if (filteredContests.length > 0) {
+      const cMap = new Map();
+      for (const c of filteredContests) {
+        const ms = getValidTimestampMs(c.date);
+        if (ms === null) continue;
+        const d = new Date(ms);
+        const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        cMap.set(key, (cMap.get(key) || 0) + 1);
+      }
+      if (cMap.size > 0) {
+        activityMode = 'contests';
+        activityBuckets = [...cMap.entries()]
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .slice(-12)
+          .map(([period, count]) => ({ period, count, attempted: 0, solved: 0, successRate: null }));
+        activitySummary = { contestsCount: filteredContests.length };
+      }
+    }
+  }
 
   const improvingTopics = topics.filter((t) => t.trend === 'Improving').map((t) => t.topic);
   const decliningTopics = topics.filter((t) => t.trend === 'Declining').map((t) => t.topic);
@@ -177,6 +324,9 @@ function buildTrendForRange({ rangeKey, problems, contests, topics, now }) {
     contestsCount: filteredContests.length,
     monthlyActivity,
     weeklyActivity,
+    activityMode,
+    activityBuckets,
+    activitySummary,
     improvingTopics,
     decliningTopics,
     stagnantTopics,
@@ -219,28 +369,8 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
   const attemptVerifiedProblems = problems.filter((p) => p.source !== 'leetcode-recent-ac');
   const contests = [...rawContests].sort((a, b) => new Date(a.date) - new Date(b.date));
 
-  // Submission-level totals (strictly from attempt-verified records)
+  // Submission-level totals will be finalized after platformBreakdown incorporates profile-level stats.
   const totalContests = contests.length;
-  const totalProblemsAttempted = attemptVerifiedProblems.length;
-  const totalProblemsSolved =
-    attemptVerifiedProblems.length > 0
-      ? attemptVerifiedProblems.filter((p) => p.solved).length
-      : problems.filter((p) => p.solved).length;
-  const overallSuccessRate = roundPct(
-    attemptVerifiedProblems.filter((p) => p.solved).length,
-    attemptVerifiedProblems.length
-  );
-
-  const totalSubmissions = attemptVerifiedProblems.length
-    ? attemptVerifiedProblems.reduce((sum, p) => sum + Math.max(1, Number(p.attempts) || 1), 0)
-    : null;
-  const acceptedSubmissions = attemptVerifiedProblems.length
-    ? attemptVerifiedProblems.filter((p) => p.solved).length
-    : null;
-  const unsuccessfulSubmissions =
-    totalSubmissions !== null && acceptedSubmissions !== null ? totalSubmissions - acceptedSubmissions : null;
-  const overallAcceptanceRate =
-    totalSubmissions !== null ? roundPct(acceptedSubmissions, totalSubmissions) : null;
 
   const contestsWithProblemCounts = contests.filter((c) => typeof c.problemsSolved === 'number');
   const averageProblemsSolvedPerContest = contestsWithProblemCounts.length
@@ -266,7 +396,10 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
   }));
 
   const consistency = computeConsistency(contests);
-  const practiceConsistency = computePracticeConsistency(problems, now);
+  const activityCalendar = Array.isArray(platformStatus?.leetcode?.activityCalendar)
+    ? platformStatus.leetcode.activityCalendar
+    : [];
+  const practiceConsistency = computePracticeConsistency(problems, now, activityCalendar, contests);
 
   // Recent vs Historical Comparison
   const splitIdx = contests.length >= 6 ? Math.max(1, contests.length - 5) : Math.floor(contests.length / 2);
@@ -282,12 +415,14 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
   };
 
   const recentCutoffMs = now.getTime() - 30 * 86400 * 1000;
-  const recentProblems = attemptVerifiedProblems.filter(
-    (p) => p.timestamp && new Date(p.timestamp).getTime() >= recentCutoffMs
-  );
-  const historicalProblems = attemptVerifiedProblems.filter(
-    (p) => !p.timestamp || new Date(p.timestamp).getTime() < recentCutoffMs
-  );
+  const recentProblems = attemptVerifiedProblems.filter((p) => {
+    const ts = getValidTimestampMs(p.timestamp);
+    return ts !== null && ts >= recentCutoffMs;
+  });
+  const historicalProblems = attemptVerifiedProblems.filter((p) => {
+    const ts = getValidTimestampMs(p.timestamp);
+    return ts !== null && ts < recentCutoffMs;
+  });
   const recentSuccessRate = roundPct(recentProblems.filter((p) => p.solved).length, recentProblems.length);
   const historicalSuccessRate = roundPct(historicalProblems.filter((p) => p.solved).length, historicalProblems.length);
 
@@ -354,8 +489,14 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
       }
     }
 
-    const recentInTopic = verifiedMatched.filter((p) => p.timestamp && new Date(p.timestamp).getTime() >= recentCutoffMs);
-    const priorInTopic = verifiedMatched.filter((p) => !p.timestamp || new Date(p.timestamp).getTime() < recentCutoffMs);
+    const recentInTopic = verifiedMatched.filter((p) => {
+      const ts = getValidTimestampMs(p.timestamp);
+      return ts !== null && ts >= recentCutoffMs;
+    });
+    const priorInTopic = verifiedMatched.filter((p) => {
+      const ts = getValidTimestampMs(p.timestamp);
+      return ts !== null && ts < recentCutoffMs;
+    });
     const recentTopicRate = roundPct(recentInTopic.filter((p) => p.solved).length, recentInTopic.length);
     const priorTopicRate = roundPct(priorInTopic.filter((p) => p.solved).length, priorInTopic.length);
 
@@ -482,25 +623,53 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
     }));
 
   // Platform-Wise Breakdown (strictly separated; never blending ratings or scales)
-  const platformLabels = { leetcode: 'LeetCode', codeforces: 'Codeforces', codechef: 'CodeChef' };
-  const platformBreakdown = ['leetcode', 'codeforces', 'codechef'].map((pid) => {
+  const platformLabels = {
+    leetcode: 'LeetCode',
+    codeforces: 'Codeforces',
+    codechef: 'CodeChef',
+    atcoder: 'AtCoder',
+    manual: 'Manual Import',
+  };
+  const breakdownPlatforms = ['leetcode', 'codeforces', 'codechef'];
+  for (const extra of ['atcoder', 'manual']) {
+    if (
+      problems.some((p) => p.platform === extra) ||
+      contests.some((c) => c.platform === extra) ||
+      platformStatus?.[extra]?.connected
+    ) {
+      breakdownPlatforms.push(extra);
+    }
+  }
+  const solvedWithAttemptsByPlatform = {};
+  const platformBreakdown = breakdownPlatforms.map((pid) => {
     const pProblems = problems.filter((p) => p.platform === pid);
     const pVerified = pProblems.filter((p) => p.source !== 'leetcode-recent-ac');
     const pContests = contests.filter((c) => c.platform === pid);
     const latestRated = [...pContests].reverse().find((c) => typeof c.newRating === 'number') || null;
-    const diffTotals = platformStatus?.[pid]?.difficultyTotals || null;
+    const ps = platformStatus?.[pid] || {};
+    const profileStats = ps.profileStats || null;
+    const diffTotals = ps.difficultyTotals || null;
 
-    const pUniqueAttempted = pVerified.length;
-    const pUniqueSolved = pVerified.length > 0
-      ? pVerified.filter((p) => p.solved).length
-      : pProblems.filter((p) => p.solved).length;
-    const pSuccessRate = roundPct(
-      pVerified.filter((p) => p.solved).length,
-      pVerified.length
-    );
+    const pSolvedFromLogs = pProblems.filter((p) => p.solved).length;
+    const pUniqueSolved = Math.max(pSolvedFromLogs, Number(ps.solvedCount) || 0);
+    const pUniqueAttempted = Math.max(pVerified.length, Number(ps.attemptedCount) || 0);
+    const hasProfileAttempted = Number(ps.attemptedCount) > 0 && typeof ps.solvedCount === 'number' && ps.solvedCount >= 0;
+    const pSolvedWithAttempts = hasProfileAttempted
+      ? Math.max(pVerified.filter((p) => p.solved).length, Math.min(Number(ps.solvedCount), pUniqueAttempted))
+      : pVerified.filter((p) => p.solved).length;
+    solvedWithAttemptsByPlatform[pid] = pUniqueAttempted > 0 ? pSolvedWithAttempts : 0;
+    const pSuccessRate = pUniqueAttempted > 0 ? roundPct(pSolvedWithAttempts, pUniqueAttempted) : null;
 
-    const pSubs = pVerified.length ? pVerified.reduce((s, p) => s + Math.max(1, Number(p.attempts) || 1), 0) : null;
-    const pAcceptedSubs = pVerified.length ? pVerified.filter((p) => p.solved).length : null;
+    const pSubsFromLogs = pVerified.length ? pVerified.reduce((s, p) => s + Math.max(1, Number(p.attempts) || 1), 0) : 0;
+    const pAcceptedFromLogs = pVerified.length ? pVerified.filter((p) => p.solved).length : 0;
+    const pSubs = Math.max(pSubsFromLogs, Number(ps.totalSubmissions) || 0) || null;
+    const pAcceptedSubs = Math.max(pAcceptedFromLogs, Number(ps.acceptedSubmissions) || 0) || null;
+
+    const currentRating = latestRated
+      ? latestRated.newRating
+      : typeof profileStats?.currentRating === 'number'
+        ? profileStats.currentRating
+        : null;
 
     const difficultyDistribution = ['Easy', 'Medium', 'Hard', 'Unknown'].reduce((acc, tier) => {
       const list = pProblems.filter((p) => (p.difficultyTier || 'Unknown') === tier);
@@ -521,8 +690,8 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
             { label: '1900+', min: 1900, max: 9999 },
           ].map((band) => {
             const matched = pProblems.filter((p) => {
-              const r = Number(p.rawDifficulty);
-              return !Number.isNaN(r) && r >= band.min && r <= band.max;
+              const r = parsePositiveNumber(p.rawDifficulty);
+              return r !== null && r >= band.min && r <= band.max;
             });
             return {
               band: band.label,
@@ -536,14 +705,18 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
     return {
       platform: pid,
       label: platformLabels[pid],
-      connected: Boolean(platformStatus?.[pid]?.connected || pContests.length || pProblems.length),
-      handle: platformStatus?.[pid]?.handle || '',
+      connected: Boolean(ps.connected || pContests.length || pProblems.length || pUniqueSolved > 0),
+      handle: ps.handle || '',
       uniqueSolved: pUniqueSolved,
       uniqueAttempted: pUniqueAttempted,
       totalSubmissions: pSubs,
       acceptedSubmissions: pAcceptedSubs,
       contestsCount: pContests.length,
-      currentRating: latestRated ? latestRated.newRating : null,
+      currentRating,
+      maxRating: typeof profileStats?.maxRating === 'number' ? profileStats.maxRating : null,
+      globalRanking: typeof profileStats?.globalRanking === 'number' ? profileStats.globalRanking : null,
+      topPercentage: typeof profileStats?.topPercentage === 'number' ? profileStats.topPercentage : null,
+      rankTitle: profileStats?.rankTitle || null,
       latestRatingChange: latestRated ? latestRated.ratingChange : null,
       latestContestName: latestRated ? latestRated.name : null,
       successRate: pSuccessRate,
@@ -554,12 +727,55 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
     };
   });
 
+  // Global totals strictly guard solve-rate denominators so solved-only platforms (e.g. CodeChef) never push rates >100%.
+  const totalProblemsSolved = platformBreakdown.reduce((sum, p) => sum + p.uniqueSolved, 0);
+  const totalProblemsAttempted = platformBreakdown.reduce((sum, p) => sum + p.uniqueAttempted, 0);
+  const totalSolvedWithAttempts = platformBreakdown.reduce(
+    (sum, p) => (p.uniqueAttempted > 0 ? sum + (solvedWithAttemptsByPlatform[p.platform] || 0) : sum),
+    0
+  );
+  const overallSuccessRate = totalProblemsAttempted > 0 ? roundPct(totalSolvedWithAttempts, totalProblemsAttempted) : null;
+
+  const platformsWithSubs = platformBreakdown.filter((p) => p.totalSubmissions !== null && p.totalSubmissions > 0);
+  const totalSubmissions = platformsWithSubs.length
+    ? platformsWithSubs.reduce((sum, p) => sum + p.totalSubmissions, 0)
+    : null;
+  const acceptedSubmissions = platformsWithSubs.length
+    ? platformsWithSubs.reduce((sum, p) => sum + (p.acceptedSubmissions || 0), 0)
+    : null;
+  const unsuccessfulSubmissions =
+    totalSubmissions !== null && acceptedSubmissions !== null ? Math.max(0, totalSubmissions - acceptedSubmissions) : null;
+  const overallAcceptanceRate =
+    totalSubmissions !== null ? roundPct(acceptedSubmissions, totalSubmissions) : null;
+
+  const hasProfileTotals = platformBreakdown.some((p) => (Number(platformStatus?.[p.platform]?.solvedCount) || 0) > 0);
+  const lcDiffTotals = platformStatus?.leetcode?.difficultyTotals || null;
+
   // Difficulty Analysis & Transition Bottleneck
   const difficultyAnalysis = ['Easy', 'Medium', 'Hard', 'Unknown'].map((tier) => {
     const tierProblems = problems.filter((p) => (p.difficultyTier || 'Unknown') === tier);
     const verifiedTier = tierProblems.filter((p) => p.source !== 'leetcode-recent-ac');
+    const hasLcTierTotals = Boolean(lcDiffTotals && ['Easy', 'Medium', 'Hard'].includes(tier) && lcDiffTotals[tier]);
+    if (hasLcTierTotals) {
+      const otherSolved = tierProblems.filter((p) => p.platform !== 'leetcode' && p.solved).length;
+      const otherVerifiedSolved = verifiedTier.filter((p) => p.platform !== 'leetcode' && p.solved).length;
+      const otherAttempted = verifiedTier.filter((p) => p.platform !== 'leetcode').length;
+      const lcLogSolved = tierProblems.filter((p) => p.platform === 'leetcode' && p.solved).length;
+      const lcLogAttempted = verifiedTier.filter((p) => p.platform === 'leetcode').length;
+      const lcSolved = Math.max(lcLogSolved, Number(lcDiffTotals[tier].count) || 0);
+      const lcAttempted = Math.max(lcLogAttempted, Number(lcDiffTotals[tier].attempted) || 0);
+      const solved = otherSolved + lcSolved;
+      const attempted = otherAttempted + lcAttempted;
+      const verifiedSolved = otherVerifiedSolved + Math.min(lcSolved, lcAttempted);
+      return {
+        tier,
+        attempted,
+        solved,
+        successRate: roundPct(verifiedSolved, attempted),
+      };
+    }
     const attempted = verifiedTier.length;
-    const solved = verifiedTier.length > 0 ? verifiedTier.filter((p) => p.solved).length : tierProblems.filter((p) => p.solved).length;
+    const solved = tierProblems.filter((p) => p.solved).length;
     return {
       tier,
       attempted,
@@ -590,14 +806,22 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
     }
   }
 
+  const cfHighest = highestDifficultyForProblems(problems.filter((p) => p.platform === 'codeforces'), 'codeforces');
+  const lcHighest = highestDifficultyForProblems(problems.filter((p) => p.platform === 'leetcode'), 'leetcode');
+  const ccHighest = highestDifficultyForProblems(problems.filter((p) => p.platform === 'codechef'), 'codechef');
+  const acHighest = highestDifficultyForProblems(problems.filter((p) => p.platform === 'atcoder'), 'atcoder');
+  const peakParts = [
+    cfHighest ? `CF ${cfHighest}` : null,
+    lcHighest && lcHighest !== 'Unknown' ? `LC ${lcHighest}` : null,
+    !cfHighest && ccHighest && ccHighest !== 'Unknown' ? `CC ${ccHighest}` : null,
+    !cfHighest && acHighest && acHighest !== 'Unknown' ? `AC ${acHighest}` : null,
+  ].filter(Boolean);
   const highestDifficultySolved = {
-    codeforces: highestDifficultyForProblems(problems.filter((p) => p.platform === 'codeforces'), 'codeforces'),
-    leetcode: highestDifficultyForProblems(problems.filter((p) => p.platform === 'leetcode'), 'leetcode'),
-    codechef: highestDifficultyForProblems(problems.filter((p) => p.platform === 'codechef'), 'codechef'),
-    summary:
-      highestDifficultyForProblems(problems.filter((p) => p.platform === 'codeforces'), 'codeforces')
-        ? `CF ${highestDifficultyForProblems(problems.filter((p) => p.platform === 'codeforces'), 'codeforces')}`
-        : highestDifficultyForProblems(problems, 'all') || null,
+    codeforces: cfHighest,
+    leetcode: lcHighest,
+    codechef: ccHighest,
+    ...(acHighest ? { atcoder: acHighest } : {}),
+    summary: peakParts.length ? peakParts.join(' / ') : highestDifficultyForProblems(problems, 'all') || null,
   };
 
   // Multi-range Trends (7d, 30d, 90d, 6m, all)
@@ -607,6 +831,7 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
       problems,
       contests,
       topics: topicAnalysis,
+      activityCalendar,
       now,
     });
     return acc;
@@ -668,8 +893,8 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
     limit: 6,
   });
 
-  const hasAttemptVerdictData = attemptVerifiedProblems.length > 0;
-  const hasAnyData = totalContests > 0 || problems.length > 0 || rawAggregates.length > 0;
+  const hasAttemptVerdictData = attemptVerifiedProblems.length > 0 || (totalSubmissions !== null && totalSubmissions > 0);
+  const hasAnyData = totalContests > 0 || problems.length > 0 || rawAggregates.length > 0 || totalProblemsSolved > 0;
 
   return {
     generatedAt: now.toISOString(),
@@ -677,8 +902,10 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
     dataAvailability: {
       hasAnyData,
       hasContestData: totalContests > 0,
-      hasProblemData: problems.length > 0,
+      hasProblemData: problems.length > 0 || totalProblemsSolved > 0,
       hasAttemptVerdictData,
+      hasProfileTotals,
+      hasActivityTrendData: Object.values(trendsByRange).some((t) => (t.activityBuckets || []).length > 0),
       hasLeetCodeTagAggregates: rawAggregates.length > 0,
     },
     platformStatus,
@@ -698,9 +925,14 @@ function buildAnalytics(snapshot, upcomingContests = [], now = new Date(), opts 
       highestDifficultySolved,
       mostPracticedTopic,
       recentVsHistorical,
-      latestRatings: ['codeforces', 'leetcode', 'codechef'].reduce((acc, p) => {
+      latestRatings: breakdownPlatforms.filter((p) => p !== 'manual').reduce((acc, p) => {
         const latest = [...contests].reverse().find((c) => c.platform === p && typeof c.newRating === 'number');
-        acc[p] = latest ? { rating: latest.newRating, contestName: latest.name, date: latest.date } : null;
+        const profileRating = platformStatus?.[p]?.profileStats?.currentRating;
+        acc[p] = latest
+          ? { rating: latest.newRating, contestName: latest.name, date: latest.date }
+          : typeof profileRating === 'number'
+            ? { rating: profileRating, contestName: 'Current Profile Rating', date: null }
+            : null;
         return acc;
       }, {}),
     },

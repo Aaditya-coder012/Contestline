@@ -13,7 +13,7 @@ async function main() {
     ? MongoStore.create({ client: mongoose.connection.getClient(), collectionName: 'sessions', ttl: 7 * 24 * 3600 })
     : undefined;
   const app = createApp({ sessionStore });
-  const port = 3000;
+  const port = env.PORT || 3000;
   const server = app.listen(port, '0.0.0.0', () =>
     logger.info('Contestline API listening', { port, host: '0.0.0.0', env: env.NODE_ENV, dbConnected })
   );
@@ -21,6 +21,17 @@ async function main() {
     ? startJobs()
     : (() => { logger.info('Background jobs skipped: running in in-memory mode'); return () => {}; })();
 
+  if (env.isProd) {
+    if (env.usingEphemeralSessionSecret) {
+      logger.warn('SESSION_SECRET is not set — using an ephemeral key (sessions will reset on restart)');
+    }
+    if (env.usingEphemeralEncryptionKey) {
+      logger.warn('TOKEN_ENCRYPTION_KEY is not set — using an ephemeral key (encrypted tokens will not persist across restarts)');
+    }
+    if (!env.MONGODB_URI) {
+      logger.warn('MONGODB_URI is not set — running with in-memory storage (data will reset on restart)');
+    }
+  }
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
     logger.info('Using Firebase Google Auth flow (server-side OAuth redirect secrets not configured)');
   }

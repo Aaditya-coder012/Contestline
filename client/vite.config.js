@@ -9,7 +9,7 @@ export default defineConfig({
     port: 3000,
     allowedHosts: 'all',
     fs: { allow: ['..'] },
-    proxy: { '/api': { target: 'http://localhost:3000', changeOrigin: false } },
+    proxy: { '/api': { target: process.env.VITE_DEV_PROXY_TARGET || 'http://localhost:3001', changeOrigin: false } },
   },
   test: { environment: 'jsdom', globals: true, setupFiles: './src/test/setup.js' },
 });

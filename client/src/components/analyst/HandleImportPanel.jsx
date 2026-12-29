@@ -22,7 +22,7 @@ export default function HandleImportPanel({
   const [cf, setCf] = useState(handles?.codeforces || '');
   const [lc, setLc] = useState(handles?.leetcode || '');
   const [cc, setCc] = useState(handles?.codechef || '');
-  const [allowOfflineFallback, setAllowOfflineFallback] = useState(true);
+  const [allowOfflineFallback, setAllowOfflineFallback] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [format, setFormat] = useState('csv');
   const [rawText, setRawText] = useState('');
@@ -80,7 +80,13 @@ export default function HandleImportPanel({
 
   const onFileSelect = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (file.size > 400000) {
+      setLocalError('Import file is too large (max 400 KB). Split it into smaller batches and try again.');
+      return;
+    }
+    setLocalError(null);
     const text = await file.text();
     if (file.name.toLowerCase().endsWith('.json')) setFormat('json');
     else setFormat('csv');
@@ -231,7 +237,10 @@ export default function HandleImportPanel({
                 </span>
               </div>
               <p className="mt-1 text-muted tabular">
-                {s.contestCount ?? 0} contests · {s.problemCount ?? 0} problem logs
+                {s.contestCount ?? 0} contests ·{' '}
+                {typeof s.solvedCount === 'number' && s.solvedCount > 0
+                  ? `${s.solvedCount} solved`
+                  : `${s.problemCount ?? 0} problem logs`}
               </p>
               {s.error && <p className="mt-1 text-live">{s.error}</p>}
               {s.limitations?.map((lim, i) => (

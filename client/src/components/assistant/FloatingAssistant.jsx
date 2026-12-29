@@ -54,15 +54,15 @@ function getGuestOnboardingReply(message) {
     return 'Sign in with Google on the home page, open Settings, and connect your Google Calendar. Whenever you add a contest (or turn on Automatic synchronization), Google Calendar sends a reminder 1 hour before the contest starts.';
   }
   if (q.includes('connect') || q.includes('profile') || q.includes('handle')) {
-    return 'After signing in, open AI Performance Analyst in the top navigation bar. You can connect your Codeforces, LeetCode, and CodeChef handles, import CSV/JSON history, or click "Load Simulated Offline Data" to preview analytics.';
+    return 'After signing in, open AI Performance Analyst in the top navigation bar. You can connect your Codeforces, LeetCode, and CodeChef handles, import CSV/JSON history (including AtCoder), or click "Load Simulated Offline Data" to preview analytics.';
   }
   if (q.includes('track') || q.includes('upcoming')) {
-    return 'Visit the Contests dashboard after signing in to filter upcoming, live, and completed contests across Codeforces, LeetCode, and CodeChef in your timezone with 1-click Google Calendar sync.';
+    return 'Visit the Contests dashboard after signing in to filter upcoming, live, and completed contests across Codeforces, LeetCode, CodeChef, and AtCoder in your timezone with 1-click Google Calendar sync.';
   }
   if (q.includes('how many') || q.includes('my ') || q.includes('weak') || q.includes('strong') || q.includes('recommend')) {
     return 'Sign in with Google to unlock your personalized analytics and let me answer questions directly from your contest and problem history.';
   }
-  return 'Contestline helps you track upcoming Codeforces, LeetCode, and CodeChef contests, sync 1-hour reminders to Google Calendar, and analyze your DSA strengths, weaknesses, and 7/14/30-day prep roadmaps under AI Performance Analyst. Click "Sign in with Google" to get started!';
+  return 'Contestline helps you track upcoming Codeforces, LeetCode, CodeChef, and AtCoder contests, sync 1-hour reminders to Google Calendar, and analyze your DSA strengths, weaknesses, and 7/14/30-day prep roadmaps under AI Performance Analyst. Click "Sign in with Google" to get started!';
 }
 
 function formatTime(iso) {

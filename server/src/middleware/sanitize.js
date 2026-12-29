@@ -1,9 +1,11 @@
 const { AppError } = require('../utils/errors');
 
-// NoSQL-injection guard: operator-like ($...) or dotted keys never reach Mongoose.
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+// Input guard: operator-like ($...), dotted, or prototype-pollution keys never reach handlers.
 function hasBadKey(value, depth = 0) {
   if (!value || typeof value !== 'object' || depth > 8) return false;
-  return Object.keys(value).some((k) => k.startsWith('$') || k.includes('.') || hasBadKey(value[k], depth + 1));
+  return Object.keys(value).some((k) => BAD_KEYS.has(k) || k.startsWith('$') || k.includes('.') || hasBadKey(value[k], depth + 1));
 }
 
 module.exports = function sanitize(req, res, next) {

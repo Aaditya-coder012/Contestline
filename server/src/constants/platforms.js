@@ -3,6 +3,7 @@ const PLATFORMS = Object.freeze([
   { id: 'codeforces', name: 'Codeforces', host: 'codeforces.com' },
   { id: 'leetcode', name: 'LeetCode', host: 'leetcode.com' },
   { id: 'codechef', name: 'CodeChef', host: 'codechef.com' },
+  { id: 'atcoder', name: 'AtCoder', host: 'atcoder.jp' },
 ]);
 const PLATFORM_IDS = PLATFORMS.map((p) => p.id);
 const getPlatform = (id) => PLATFORMS.find((p) => p.id === id) || null;

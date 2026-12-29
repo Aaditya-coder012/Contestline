@@ -16,5 +16,10 @@
     "test": "(cd server && PATH=\"$PWD/node_modules/.bin:$PWD/../node_modules/.bin:$PATH\" jest --testPathIgnorePatterns \"\\.db\\.test\\.js$\") && (cd client && PATH=\"$PWD/node_modules/.bin:$PWD/../node_modules/.bin:$PATH\" vitest run)",
     "build": "cd client && PATH=\"$PWD/node_modules/.bin:$PWD/../node_modules/.bin:$PATH\" vite build"
   },
-  "engines": { "node": ">=18.18" }
+  "engines": {
+    "node": ">=18.18"
+  },
+  "dependencies": {
+    "recharts": "^3.11.3"
+  }
 }

@@ -40,7 +40,7 @@ async function fetchCodeforcesHistory(handle) {
   const [infoRes, ratingRes, statusRes] = await Promise.all([
     fetch(`https://codeforces.com/api/user.info?handles=${encoded}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }),
     fetch(`https://codeforces.com/api/user.rating?handle=${encoded}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }),
-    fetch(`https://codeforces.com/api/user.status?handle=${encoded}&from=1&count=800`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }),
+    fetch(`https://codeforces.com/api/user.status?handle=${encoded}&from=1&count=5000`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }),
   ]);
 
   if (!infoRes.ok) {
@@ -50,17 +50,23 @@ async function fetchCodeforcesHistory(handle) {
   const infoJson = await infoRes.json();
   if (infoJson?.status !== 'OK') throw new AppError(400, 'CODEFORCES_FETCH_FAILED', infoJson?.comment || 'Codeforces profile not found.');
 
+  const userInfo = Array.isArray(infoJson?.result) ? infoJson.result[0] : null;
   const ratingJson = ratingRes.ok ? await ratingRes.json().catch(() => ({ result: [] })) : { result: [] };
   const statusJson = statusRes.ok ? await statusRes.json().catch(() => ({ result: [] })) : { result: [] };
 
   const ratings = Array.isArray(ratingJson?.result) ? ratingJson.result : [];
   const submissions = Array.isArray(statusJson?.result) ? statusJson.result : [];
 
+  // Sort submissions oldest-first so verdicts and earliest AC contest time are accurate.
+  const orderedSubmissions = [...submissions].sort(
+    (a, b) => (Number(a?.creationTimeSeconds) || 0) - (Number(b?.creationTimeSeconds) || 0)
+  );
+
   // Aggregate submissions by unique problemKey (contestId + index)
   const problemMap = new Map();
   const contestProblemStats = new Map(); // contestId -> { attempted: Set, solved: Set }
 
-  for (const sub of submissions) {
+  for (const sub of orderedSubmissions) {
     const p = sub?.problem;
     if (!p?.name) continue;
     const contestId = p.contestId || sub.contestId || 'gym';
@@ -69,6 +75,13 @@ async function fetchCodeforcesHistory(handle) {
     const verdict = String(sub.verdict || 'UNKNOWN');
     const isOk = verdict === 'OK';
     const ts = sub.creationTimeSeconds ? new Date(sub.creationTimeSeconds * 1000) : null;
+    const validRelTime =
+      typeof sub.relativeTimeSeconds === 'number' &&
+      sub.relativeTimeSeconds >= 0 &&
+      sub.relativeTimeSeconds < 86400
+        ? sub.relativeTimeSeconds
+        : null;
+    const isContestant = sub.author?.participantType === 'CONTESTANT';
 
     if (!problemMap.has(problemKey)) {
       const canonicalTopics = mapTagsToCanonicalTopics(p.tags || []);
@@ -78,12 +91,12 @@ async function fetchCodeforcesHistory(handle) {
         externalId,
         name: sanitizeLabel(p.name, 200),
         difficultyTier: classifyDifficultyTier('codeforces', p.rating),
-        rawDifficulty: p.rating ?? null,
+        rawDifficulty: typeof p.rating === 'number' && p.rating > 0 ? p.rating : null,
         topics: canonicalTopics,
         solved: isOk,
         attempts: 1,
         verdicts: [verdict],
-        timeTakenSec: typeof sub.relativeTimeSeconds === 'number' && sub.relativeTimeSeconds < 86400 ? sub.relativeTimeSeconds : null,
+        timeTakenSec: isOk && isContestant ? validRelTime : null,
         contestExternalId: p.contestId ? String(p.contestId) : null,
         timestamp: ts,
         source: 'codeforces-api',
@@ -92,11 +105,20 @@ async function fetchCodeforcesHistory(handle) {
       const entry = problemMap.get(problemKey);
       entry.attempts += 1;
       if (!entry.verdicts.includes(verdict)) entry.verdicts.push(verdict);
-      if (isOk) entry.solved = true;
+      if (isOk) {
+        entry.solved = true;
+        if (isContestant && validRelTime !== null && entry.timeTakenSec === null) {
+          entry.timeTakenSec = validRelTime;
+        }
+      }
+      if (entry.rawDifficulty === null && typeof p.rating === 'number' && p.rating > 0) {
+        entry.rawDifficulty = p.rating;
+        entry.difficultyTier = classifyDifficultyTier('codeforces', p.rating);
+      }
       if (ts && (!entry.timestamp || ts > entry.timestamp)) entry.timestamp = ts;
     }
 
-    if (sub.contestId && sub.author?.participantType === 'CONTESTANT') {
+    if (sub.contestId && isContestant) {
       const cid = String(sub.contestId);
       if (!contestProblemStats.has(cid)) contestProblemStats.set(cid, { attempted: new Set(), solved: new Set() });
       const cs = contestProblemStats.get(cid);
@@ -124,17 +146,27 @@ async function fetchCodeforcesHistory(handle) {
     };
   });
 
+  const problems = [...problemMap.values()];
+  const solvedCount = problems.filter((p) => p.solved).length;
   const limitations = [];
-  if (submissions.length >= 800) {
-    limitations.push('Codeforces sync captures up to your latest 800 submissions.');
+  if (submissions.length >= 5000) {
+    limitations.push('Codeforces sync captures up to your latest 5,000 submissions.');
   }
 
   return {
     connected: true,
     handle: cleanHandle,
     contests,
-    problems: [...problemMap.values()],
+    problems,
     topicAggregates: [],
+    solvedCount,
+    attemptedCount: problems.length,
+    profileStats: {
+      currentRating: typeof userInfo?.rating === 'number' ? userInfo.rating : null,
+      maxRating: typeof userInfo?.maxRating === 'number' ? userInfo.maxRating : null,
+      rankTitle: userInfo?.rank || null,
+      maxRankTitle: userInfo?.maxRank || null,
+    },
     limitations,
   };
 }
@@ -149,14 +181,26 @@ async function fetchLeetCodeHistory(handle) {
     query userPerformance($username: String!) {
       matchedUser(username: $username) {
         username
+        submissionCalendar
+        userCalendar {
+          streak
+          totalActiveDays
+        }
         submitStatsGlobal {
           acSubmissionNum { difficulty count submissions }
+          totalSubmissionNum { difficulty count submissions }
         }
         tagProblemCounts {
           advanced { tagName problemsSolved }
           intermediate { tagName problemsSolved }
           fundamental { tagName problemsSolved }
         }
+      }
+      userContestRanking(username: $username) {
+        attendedContestsCount
+        rating
+        globalRanking
+        topPercentage
       }
       userContestRankingHistory(username: $username) {
         attended
@@ -193,10 +237,12 @@ async function fetchLeetCodeHistory(handle) {
   }
 
   const history = Array.isArray(json?.data?.userContestRankingHistory) ? json.data.userContestRankingHistory : [];
-  const attended = history.filter((c) => c.attended);
+  const attended = history
+    .filter((c) => c.attended)
+    .sort((a, b) => (Number(a.contest?.startTime) || 0) - (Number(b.contest?.startTime) || 0));
   let prevRating = null;
   const contests = attended.map((c, idx) => {
-    const newRating = typeof c.rating === 'number' ? Math.round(c.rating) : null;
+    const newRating = typeof c.rating === 'number' && Number.isFinite(c.rating) ? Math.round(c.rating) : null;
     const oldRating = idx === 0 ? null : prevRating;
     const ratingChange = newRating !== null && oldRating !== null ? newRating - oldRating : null;
     if (newRating !== null) prevRating = newRating;
@@ -253,15 +299,54 @@ async function fetchLeetCodeHistory(handle) {
     solvedCount,
   }));
 
-  const difficultyTotals = (matchedUser.submitStatsGlobal?.acSubmissionNum || []).reduce((acc, row) => {
+  const acRows = matchedUser.submitStatsGlobal?.acSubmissionNum || [];
+  const totalRows = matchedUser.submitStatsGlobal?.totalSubmissionNum || [];
+  const acAll = acRows.find((r) => r.difficulty === 'All') || null;
+  const totalAll = totalRows.find((r) => r.difficulty === 'All') || null;
+
+  const difficultyTotals = acRows.reduce((acc, row) => {
     if (row.difficulty && row.difficulty !== 'All') {
-      acc[row.difficulty] = { count: row.count || 0, submissions: row.submissions || 0 };
+      const totalRow = totalRows.find((t) => t.difficulty === row.difficulty);
+      acc[row.difficulty] = {
+        count: Number(row.count) || 0,
+        submissions: Number(row.submissions) || 0,
+        attempted: Number(totalRow?.count) || Number(row.count) || 0,
+        totalSubmissions: Number(totalRow?.submissions) || Number(row.submissions) || 0,
+      };
     }
     return acc;
   }, {});
 
+  const sumAcCounts = Object.values(difficultyTotals).reduce((s, r) => s + r.count, 0);
+  const sumAttemptedCounts = Object.values(difficultyTotals).reduce((s, r) => s + r.attempted, 0);
+  const solvedCount = acAll ? Number(acAll.count) || 0 : sumAcCounts;
+  const attemptedCount = totalAll ? Number(totalAll.count) || 0 : sumAttemptedCounts;
+  const acceptedSubmissions = acAll ? Number(acAll.submissions) || 0 : null;
+  const totalSubmissions = totalAll ? Number(totalAll.submissions) || 0 : null;
+  const ranking = json?.data?.userContestRanking || null;
+  let activityCalendar = [];
+  if (typeof matchedUser.submissionCalendar === 'string' && matchedUser.submissionCalendar.trim()) {
+    try {
+      const parsedCal = JSON.parse(matchedUser.submissionCalendar);
+      if (parsedCal && typeof parsedCal === 'object') {
+        activityCalendar = Object.entries(parsedCal)
+          .map(([sec, count]) => {
+            const ms = Number(sec) * 1000;
+            const n = Number(count) || 0;
+            if (!Number.isFinite(ms) || ms <= 0 || n <= 0) return null;
+            return { date: new Date(ms).toISOString().slice(0, 10), count: n };
+          })
+          .filter(Boolean)
+          .sort((a, b) => a.date.localeCompare(b.date));
+      }
+    } catch {
+      activityCalendar = [];
+    }
+  }
+  const userCal = matchedUser.userCalendar || null;
+
   const limitations = [
-    'LeetCode public GraphQL does not expose failed submission attempts, error verdicts, or per-problem tags on recent AC items. Topic tag counts reflect total solved problems; import problem history manually for full per-topic attempt rates.',
+    'LeetCode totals, difficulty counts, submissions, activity calendar, and tag counts come from your public profile. Per-problem error verdicts are not exposed by LeetCode public GraphQL.',
   ];
 
   return {
@@ -271,6 +356,18 @@ async function fetchLeetCodeHistory(handle) {
     problems,
     topicAggregates,
     difficultyTotals,
+    activityCalendar,
+    solvedCount,
+    attemptedCount,
+    acceptedSubmissions,
+    totalSubmissions,
+    profileStats: {
+      currentRating: typeof ranking?.rating === 'number' && Number.isFinite(ranking.rating) ? Math.round(ranking.rating) : null,
+      globalRanking: typeof ranking?.globalRanking === 'number' ? ranking.globalRanking : null,
+      topPercentage: typeof ranking?.topPercentage === 'number' ? Number(ranking.topPercentage.toFixed(2)) : null,
+      streak: typeof userCal?.streak === 'number' ? userCal.streak : null,
+      totalActiveDays: typeof userCal?.totalActiveDays === 'number' ? userCal.totalActiveDays : null,
+    },
     limitations,
   };
 }
@@ -302,26 +399,44 @@ async function fetchCodeChefHistory(handle) {
       };
     }
     const html = await res.text();
+    const solvedMatch =
+      html.match(/Total Problems Solved:\s*(?:<[^>]*>\s*)*(\d+)/i) ||
+      html.match(/Fully Solved\s*\(?(\d+)\)?/i);
+    const parsedSolved = solvedMatch ? Number(solvedMatch[1]) : null;
+    const solvedCount = Number.isFinite(parsedSolved) && parsedSolved >= 0 ? parsedSolved : null;
+    const ratingNumberMatch = html.match(/class="rating-number"[^>]*>\s*(\d+)/i);
+    const highestRatingMatch = html.match(/Highest Rating\s*(\d+)/i);
+    const currentRating = ratingNumberMatch ? Number(ratingNumberMatch[1]) : null;
+    const maxRating = highestRatingMatch ? Number(highestRatingMatch[1]) : null;
+
     const ratingMatch = html.match(/var\s+all_rating\s*=\s*(\[[\s\S]*?\]);/);
     let contests = [];
     if (ratingMatch) {
       const parsed = JSON.parse(ratingMatch[1]);
       if (Array.isArray(parsed)) {
+        const sorted = [...parsed]
+          .map((c) => {
+            const y = Number(c.getyear) || 2025;
+            const m = (Number(c.getmonth) || 1) - 1;
+            const d = Number(c.getday) || 1;
+            return { raw: c, date: new Date(Date.UTC(y, m, d)) };
+          })
+          .sort((a, b) => a.date - b.date);
+
         let prev = null;
-        contests = parsed.map((c) => {
-          const newRating = Number(c.rating) || null;
+        contests = sorted.map(({ raw: c, date }) => {
+          const parsedRating = Number(c.rating);
+          const newRating = Number.isFinite(parsedRating) && parsedRating > 0 ? Math.round(parsedRating) : null;
           const oldRating = prev;
           const ratingChange = newRating !== null && oldRating !== null ? newRating - oldRating : null;
           if (newRating !== null) prev = newRating;
-          const y = Number(c.getyear) || 2025;
-          const m = (Number(c.getmonth) || 1) - 1;
-          const d = Number(c.getday) || 1;
+          const parsedRank = Number(c.rank);
           return {
             platform: 'codechef',
-            externalId: sanitizeLabel(c.code || c.name || `${y}-${m}-${d}`, 120),
+            externalId: sanitizeLabel(c.code || c.name || date.toISOString().slice(0, 10), 120),
             name: sanitizeLabel(c.name || c.code || 'CodeChef Contest', 200),
-            date: new Date(Date.UTC(y, m, d)),
-            rank: Number(c.rank) || null,
+            date,
+            rank: Number.isFinite(parsedRank) && parsedRank > 0 ? parsedRank : null,
             oldRating,
             newRating,
             ratingChange,
@@ -333,13 +448,19 @@ async function fetchCodeChefHistory(handle) {
         });
       }
     }
+    const isConnected = contests.length > 0 || (solvedCount !== null && solvedCount >= 0);
     return {
-      connected: contests.length > 0,
+      connected: isConnected,
       handle: cleanHandle,
       contests,
       problems: [],
       topicAggregates: [],
-      error: contests.length === 0 ? 'No public contest history found on CodeChef profile (anti-bot protection or zero rated contests).' : null,
+      solvedCount,
+      profileStats: {
+        currentRating: Number.isFinite(currentRating) && currentRating > 0 ? currentRating : null,
+        maxRating: Number.isFinite(maxRating) && maxRating > 0 ? maxRating : null,
+      },
+      error: !isConnected ? 'No public contest history or solved count found on CodeChef profile (anti-bot protection or invalid username).' : null,
       limitations,
     };
   } catch (err) {
@@ -390,7 +511,7 @@ function parseCsvLines(csvText) {
 
     const type = (row.type || 'problem').toLowerCase();
     const rawPlatform = (row.platform || 'manual').toLowerCase();
-    const platform = ['codeforces', 'leetcode', 'codechef', 'manual'].includes(rawPlatform) ? rawPlatform : 'manual';
+    const platform = ['codeforces', 'leetcode', 'codechef', 'atcoder', 'manual'].includes(rawPlatform) ? rawPlatform : 'manual';
 
     if (type === 'contest') {
       const name = sanitizeLabel(row.name || row.contestname || `Imported Contest ${i}`, 200);
@@ -450,7 +571,7 @@ function parseImportedHistory({ format, csv, contests = [], problems = [] }) {
   }
 
   const normalizedContests = (contests || []).slice(0, MAX_IMPORT_ROWS).map((c, idx) => {
-    const platform = ['codeforces', 'leetcode', 'codechef', 'manual'].includes(c.platform) ? c.platform : 'manual';
+    const platform = ['codeforces', 'leetcode', 'codechef', 'atcoder', 'manual'].includes(c.platform) ? c.platform : 'manual';
     const name = sanitizeLabel(c.name || `Imported Contest ${idx + 1}`, 200);
     const date = c.date ? new Date(c.date) : new Date();
     return {
@@ -470,7 +591,7 @@ function parseImportedHistory({ format, csv, contests = [], problems = [] }) {
   });
 
   const normalizedProblems = (problems || []).slice(0, MAX_IMPORT_ROWS).map((p, idx) => {
-    const platform = ['codeforces', 'leetcode', 'codechef', 'manual'].includes(p.platform) ? p.platform : 'manual';
+    const platform = ['codeforces', 'leetcode', 'codechef', 'atcoder', 'manual'].includes(p.platform) ? p.platform : 'manual';
     const name = sanitizeLabel(p.name || `Imported Problem ${idx + 1}`, 200);
     const externalId = sanitizeLabel(p.externalId || name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), 120);
     const topics = mapTagsToCanonicalTopics(Array.isArray(p.topics) ? p.topics : []);
@@ -517,7 +638,14 @@ function mergeSnapshots(existingSnapshot, syncedResults, imported = null) {
 
   const contests = [...contestMap.values()].sort((a, b) => new Date(a.date) - new Date(b.date));
   const problems = [...problemMap.values()];
-  const topicAggregates = syncedResults?.topicAggregates || existingSnapshot?.topicAggregates || [];
+  const hasExplicitAggregates = Array.isArray(syncedResults?.topicAggregates);
+  const topicAggregates = hasExplicitAggregates
+    ? syncedResults.topicAggregates.length > 0
+      ? syncedResults.topicAggregates
+      : existingSnapshot?.topicAggregates && syncedResults?.preserveExistingAggregates
+        ? existingSnapshot.topicAggregates
+        : []
+    : existingSnapshot?.topicAggregates || [];
 
   const canonical = JSON.stringify({
     contests: contests.map((c) => [c.platform, c.externalId, c.newRating, c.problemsSolved]),

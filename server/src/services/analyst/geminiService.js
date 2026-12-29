@@ -276,6 +276,31 @@ async function generatePerformanceReport({ analytics, dailyMinutes = 90, previou
       throw new AppError(502, 'AI_INVALID_RESPONSE', 'Gemini returned malformed JSON.');
     }
 
+    const clampInt = (val, min, max, fallback) => {
+      const n = Math.round(Number(val));
+      if (!Number.isFinite(n)) return fallback;
+      return Math.min(max, Math.max(min, n));
+    };
+    if (parsedJson?.studyPlan && typeof parsedJson.studyPlan === 'object') {
+      for (const bucket of ['7Days', '14Days', '30Days']) {
+        if (!Array.isArray(parsedJson.studyPlan[bucket])) continue;
+        parsedJson.studyPlan[bucket] = parsedJson.studyPlan[bucket].map((step) => ({
+          ...step,
+          dailyMinutes: clampInt(step?.dailyMinutes, 15, 480, dailyMinutes),
+          targetProblemsCount: clampInt(step?.targetProblemsCount, 1, 30, 3),
+        }));
+      }
+    }
+    for (const key of ['strengths', 'weaknesses']) {
+      if (!Array.isArray(parsedJson?.[key])) continue;
+      parsedJson[key] = parsedJson[key].map((item) => ({
+        ...item,
+        successRate: typeof item?.successRate === 'number' && Number.isFinite(item.successRate)
+          ? Math.round(Math.min(100, Math.max(0, item.successRate)))
+          : null,
+      }));
+    }
+
     const validated = aiReportZodSchema.safeParse(parsedJson);
     if (!validated.success) {
       throw new AppError(502, 'AI_SCHEMA_MISMATCH', 'Gemini response did not match the required report structure.');

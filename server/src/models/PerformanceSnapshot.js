@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const contestHistoryEntrySchema = new mongoose.Schema(
   {
-    platform: { type: String, enum: ['codeforces', 'leetcode', 'codechef', 'manual'], required: true },
+    platform: { type: String, enum: ['codeforces', 'leetcode', 'codechef', 'atcoder', 'manual'], required: true },
     externalId: { type: String, required: true, trim: true, maxlength: 200 },
     name: { type: String, required: true, trim: true, maxlength: 300 },
     date: { type: Date, required: true },
@@ -20,7 +20,7 @@ const contestHistoryEntrySchema = new mongoose.Schema(
 
 const problemHistoryEntrySchema = new mongoose.Schema(
   {
-    platform: { type: String, enum: ['codeforces', 'leetcode', 'codechef', 'manual'], required: true },
+    platform: { type: String, enum: ['codeforces', 'leetcode', 'codechef', 'atcoder', 'manual'], required: true },
     problemKey: { type: String, required: true, trim: true, maxlength: 240 },
     externalId: { type: String, required: true, trim: true, maxlength: 200 },
     name: { type: String, required: true, trim: true, maxlength: 300 },

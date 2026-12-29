@@ -15,6 +15,7 @@ const {
 const { buildAnalytics } = require('./analyticsEngine');
 const { buildSimulatedSnapshot } = require('./offlineAnalystFallback');
 const geminiService = require('./geminiService');
+const { PLATFORM_IDS } = require('../../constants/platforms');
 const { AppError } = require('../../utils/errors');
 
 async function getSnapshot(userId) {
@@ -167,38 +168,96 @@ async function syncHandlesAndHistory(user, handlesInput) {
   const lc = pick(lcRes, handles.leetcode);
   const cc = pick(ccRes, handles.codechef);
 
+  // If a platform's handle is unchanged and its live fetch failed, keep its previously
+  // synced real records instead of silently wiping out the user's history.
+  const canPreserve = (platform, result) => {
+    const newHandle = handles[platform];
+    const oldHandle = existing?.handles?.[platform] || '';
+    return Boolean(
+      !existing?.isSimulated &&
+      newHandle &&
+      oldHandle &&
+      newHandle.toLowerCase() === oldHandle.toLowerCase() &&
+      result.error &&
+      !result.connected
+    );
+  };
+
+  const keepPrevRecords = (platform, result, field) => {
+    if (!canPreserve(platform, result)) return result[field] || [];
+    return (existing?.[field] || []).filter(
+      (item) => item.platform === platform && !String(item.source || '').startsWith('manual') && item.source !== 'simulated-demo'
+    );
+  };
+
+  const cfContests = keepPrevRecords('codeforces', cf, 'contests');
+  const cfProblems = keepPrevRecords('codeforces', cf, 'problems');
+  const lcContests = keepPrevRecords('leetcode', lc, 'contests');
+  const lcProblems = keepPrevRecords('leetcode', lc, 'problems');
+  const ccContests = keepPrevRecords('codechef', cc, 'contests');
+  const ccProblems = keepPrevRecords('codechef', cc, 'problems');
+  const lcTopicAggregates =
+    lc.connected && Array.isArray(lc.topicAggregates)
+      ? lc.topicAggregates
+      : canPreserve('leetcode', lc)
+        ? (existing?.topicAggregates || []).filter((t) => t.platform === 'leetcode')
+        : [];
+  const lcDifficultyTotals =
+    lc.connected && lc.difficultyTotals
+      ? lc.difficultyTotals
+      : canPreserve('leetcode', lc)
+        ? existing?.platformStatus?.leetcode?.difficultyTotals || null
+        : null;
+
   const merged = mergeSnapshots(existing, {
-    contests: [...cf.contests, ...lc.contests, ...cc.contests],
-    problems: [...cf.problems, ...lc.problems, ...cc.problems],
-    topicAggregates: [...(lc.topicAggregates || [])],
+    contests: [...cfContests, ...lcContests, ...ccContests],
+    problems: [...cfProblems, ...lcProblems, ...ccProblems],
+    topicAggregates: [...lcTopicAggregates],
   });
+
+  const prevStatus = existing?.platformStatus || {};
+  const keepStat = (platform, result, key) => {
+    if (result[key] !== undefined && result[key] !== null) return result[key];
+    return canPreserve(platform, result) ? prevStatus?.[platform]?.[key] ?? null : null;
+  };
 
   const platformStatus = {
     codeforces: {
-      connected: cf.connected,
+      connected: cf.connected || (canPreserve('codeforces', cf) && (cfContests.length > 0 || cfProblems.length > 0)),
       handle: handles.codeforces,
       fetchedAt: new Date().toISOString(),
-      contestCount: cf.contests.length,
-      problemCount: cf.problems.length,
+      contestCount: cfContests.length,
+      problemCount: cfProblems.length,
+      solvedCount: keepStat('codeforces', cf, 'solvedCount'),
+      attemptedCount: keepStat('codeforces', cf, 'attemptedCount'),
+      profileStats: keepStat('codeforces', cf, 'profileStats'),
       error: cf.error || null,
       limitations: cf.limitations || [],
     },
     leetcode: {
-      connected: lc.connected,
+      connected: lc.connected || (canPreserve('leetcode', lc) && (lcContests.length > 0 || lcProblems.length > 0 || lcTopicAggregates.length > 0)),
       handle: handles.leetcode,
       fetchedAt: new Date().toISOString(),
-      contestCount: lc.contests.length,
-      problemCount: lc.problems.length,
-      difficultyTotals: lc.difficultyTotals || null,
+      contestCount: lcContests.length,
+      problemCount: lcProblems.length,
+      difficultyTotals: lcDifficultyTotals,
+      activityCalendar: keepStat('leetcode', lc, 'activityCalendar'),
+      solvedCount: keepStat('leetcode', lc, 'solvedCount'),
+      attemptedCount: keepStat('leetcode', lc, 'attemptedCount'),
+      acceptedSubmissions: keepStat('leetcode', lc, 'acceptedSubmissions'),
+      totalSubmissions: keepStat('leetcode', lc, 'totalSubmissions'),
+      profileStats: keepStat('leetcode', lc, 'profileStats'),
       error: lc.error || null,
       limitations: lc.limitations || [],
     },
     codechef: {
-      connected: cc.connected,
+      connected: cc.connected || (canPreserve('codechef', cc) && (ccContests.length > 0 || ccProblems.length > 0)),
       handle: handles.codechef,
       fetchedAt: new Date().toISOString(),
-      contestCount: cc.contests.length,
-      problemCount: cc.problems.length,
+      contestCount: ccContests.length,
+      problemCount: ccProblems.length,
+      solvedCount: keepStat('codechef', cc, 'solvedCount'),
+      profileStats: keepStat('codechef', cc, 'profileStats'),
       error: cc.error || null,
       limitations: cc.limitations || [],
     },
@@ -206,9 +265,9 @@ async function syncHandlesAndHistory(user, handlesInput) {
   };
 
   const hasLiveSyncedData =
-    cf.contests.length > 0 || cf.problems.length > 0 ||
-    lc.contests.length > 0 || lc.problems.length > 0 || (lc.topicAggregates?.length || 0) > 0 ||
-    cc.contests.length > 0 || cc.problems.length > 0;
+    cf.contests.length > 0 || cf.problems.length > 0 || (cf.solvedCount || 0) > 0 ||
+    lc.contests.length > 0 || lc.problems.length > 0 || (lc.topicAggregates?.length || 0) > 0 || (lc.solvedCount || 0) > 0 ||
+    cc.contests.length > 0 || cc.problems.length > 0 || (cc.solvedCount || 0) > 0;
 
   if (!hasLiveSyncedData && !merged.contests.length && !merged.problems.length && handlesInput?.allowOfflineFallback) {
     const simulated = buildSimulatedSnapshot();
@@ -304,12 +363,13 @@ async function getOverview(userId, user = null, preloadedSnapshot = null, opts =
   const [snapshot, reports, upcomingContests] = await Promise.all([
     preloadedSnapshot ? Promise.resolve(preloadedSnapshot) : getSnapshot(userId),
     listReports(userId, 10),
-    contestService.findRawContestsForPlatforms(user?.followedPlatforms || ['codeforces', 'leetcode', 'codechef'], new Date(), 5),
+    contestService.findRawContestsForPlatforms(user?.followedPlatforms || PLATFORM_IDS, new Date(), 5),
   ]);
 
   const analytics = buildAnalytics(snapshot, upcomingContests, new Date(), opts);
   const latestReport = reports[0] || null;
   const previousReport = reports[1] || null;
+  const isClearedEmpty = !analytics.dataAvailability.hasAnyData && (!snapshot?.dataHash || snapshot.dataHash === 'empty');
 
   return {
     handles: snapshot?.handles || user?.handles || { codeforces: '', leetcode: '', codechef: '' },
@@ -317,7 +377,7 @@ async function getOverview(userId, user = null, preloadedSnapshot = null, opts =
     dataHash: snapshot?.dataHash || null,
     analytics,
     latestReport,
-    reportStale: Boolean(latestReport && snapshot?.dataHash && latestReport.dataHash !== snapshot.dataHash),
+    reportStale: Boolean(!isClearedEmpty && latestReport && snapshot?.dataHash && latestReport.dataHash !== snapshot.dataHash),
     comparison: buildReportComparison(latestReport, previousReport),
     reportCount: reports.length,
   };
@@ -326,7 +386,7 @@ async function getOverview(userId, user = null, preloadedSnapshot = null, opts =
 async function generateAndStoreReport(user, { dailyMinutes = 90, force = false } = {}) {
   const snapshot = await getSnapshot(user._id);
   const upcomingContests = await contestService.findRawContestsForPlatforms(
-    user?.followedPlatforms || ['codeforces', 'leetcode', 'codechef'],
+    user?.followedPlatforms || PLATFORM_IDS,
     new Date(),
     5
   );
@@ -378,7 +438,7 @@ async function askMentor(user, question) {
     getSnapshot(user._id),
     getLatestReport(user._id),
     getChatMessages(user._id),
-    contestService.findRawContestsForPlatforms(user?.followedPlatforms || ['codeforces', 'leetcode', 'codechef'], new Date(), 5),
+    contestService.findRawContestsForPlatforms(user?.followedPlatforms || PLATFORM_IDS, new Date(), 5),
   ]);
 
   const analytics = buildAnalytics(snapshot, upcomingContests);

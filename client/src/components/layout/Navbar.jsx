@@ -39,7 +39,7 @@ export default function Navbar() {
   const navigate = useNavigate();
 
   const onSignIn = async () => {
-    const u = await login('/dashboard');
+    const u = await login();
     if (u) navigate('/dashboard');
   };
 

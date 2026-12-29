@@ -18,7 +18,7 @@ const importHistorySchema = z
     contests: z
       .array(
         z.object({
-          platform: z.enum(['codeforces', 'leetcode', 'codechef', 'manual']).optional(),
+          platform: z.enum(['codeforces', 'leetcode', 'codechef', 'atcoder', 'manual']).optional(),
           externalId: z.string().max(120).optional(),
           name: z.string().min(1).max(200),
           date: z.string().max(60).optional(),
@@ -36,7 +36,7 @@ const importHistorySchema = z
     problems: z
       .array(
         z.object({
-          platform: z.enum(['codeforces', 'leetcode', 'codechef', 'manual']).optional(),
+          platform: z.enum(['codeforces', 'leetcode', 'codechef', 'atcoder', 'manual']).optional(),
           externalId: z.string().max(120).optional(),
           name: z.string().min(1).max(200),
           difficulty: z.union([z.string(), z.number()]).optional(),
@@ -74,10 +74,15 @@ const chatSchema = z
   })
   .strict();
 
+const reportIdParamsSchema = z.object({
+  reportId: z.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/, 'Invalid report ID'),
+});
+
 module.exports = {
   syncHistorySchema,
   importHistorySchema,
   generateReportSchema,
+  reportIdParamsSchema,
   toggleTaskSchema,
   chatSchema,
 };

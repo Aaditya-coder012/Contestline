@@ -27,7 +27,8 @@ async function verifyCalendarAccessTokenScope(accessToken) {
     const res = await fetch(`https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(accessToken)}`, {
       signal: AbortSignal.timeout(4000),
     });
-    if (!res.ok) return true; // do not block if Google tokeninfo endpoint is unavailable
+    if (res.status === 400 || res.status === 401 || res.status === 403) return false;
+    if (!res.ok) return true; // do not block on transient Google 5xx outage
     const info = await res.json();
     const scopes = String(info?.scope || '').split(/\s+/);
     return scopes.some((s) => s === 'https://www.googleapis.com/auth/calendar.events' || s === 'https://www.googleapis.com/auth/calendar');

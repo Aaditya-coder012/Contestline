@@ -14,6 +14,7 @@ import Modal from '../components/common/Modal.jsx';
 import ContestCountdown from '../components/contest/ContestCountdown.jsx';
 import SyncStatus from '../components/contest/SyncStatus.jsx';
 import CalendarButton from '../components/calendar/CalendarButton.jsx';
+import ContestPrepModal from '../components/contest/ContestPrepModal.jsx';
 
 export default function ContestDetailsPage() {
   const { id } = useParams();
@@ -23,6 +24,7 @@ export default function ContestDetailsPage() {
   const [syncState, setSyncState] = useState(null);
   const [note, setNote] = useState('');
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [prepOpen, setPrepOpen] = useState(false);
 
   const load = useCallback(() => {
     setState({ contest: null, loading: true, error: null });
@@ -49,7 +51,7 @@ export default function ContestDetailsPage() {
     ['Starts', `${formatFullDateTime(contest.startTime, tz)} (${formatTimeZoneName(tz, new Date(contest.startTime))})`],
     ['Ends', formatFullDateTime(contest.endTime, tz)],
     ['Duration', formatDuration(contest.duration)],
-    ['Reminder', isOnCalendar(syncState) ? '1 hour before the start, on your calendar' : 'Added when you put this contest on your calendar (1 hour before)'],
+    ['Reminder', '1 hour before the start, on Google Calendar'],
   ];
 
   return (
@@ -83,9 +85,19 @@ export default function ContestDetailsPage() {
       <div className="flex flex-wrap items-start gap-3">
         <Button as="a" variant="secondary" href={safeHref} target="_blank" rel="noopener noreferrer">View Contest</Button>
         <CalendarButton contest={contest} syncState={syncState} onChange={setSyncState} size="md" />
+        {(contest.status === 'upcoming' || contest.status === 'live') && (
+          <Button variant="secondary" onClick={() => setPrepOpen(true)} className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-pine" aria-hidden="true">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
+            </svg>
+            AI Prep Plan
+          </Button>
+        )}
         {isOnCalendar(syncState) && <Button variant="danger" disabled={busy} onClick={() => setConfirmRemoveOpen(true)}>Remove from calendar</Button>}
       </div>
       <p role="status" className="text-sm text-muted">{note}</p>
+
+      <ContestPrepModal open={prepOpen} onClose={() => setPrepOpen(false)} initialContest={contest} />
 
       <Modal open={confirmRemoveOpen} title="Remove from Google Calendar?" onClose={() => setConfirmRemoveOpen(false)}>
         <p className="text-sm text-muted">

@@ -9,10 +9,14 @@ import Button from '../common/Button.jsx';
 import ContestCountdown from './ContestCountdown.jsx';
 import SyncStatus from './SyncStatus.jsx';
 
-export default function ContestCard({ contest }) {
+export default function ContestCard({ contest, onSyncChange }) {
   const [tz] = useTimezone();
   const [syncState, setSyncState] = useState(contest.syncState);
   useEffect(() => { setSyncState(contest.syncState); }, [contest.syncState]);
+  const handleSyncChange = (next) => {
+    setSyncState(next);
+    onSyncChange?.(contest.id, next);
+  };
   const platform = getPlatform(contest.platform);
   return (
     <li className="relative flex overflow-hidden rounded-lg border border-line bg-surface shadow-card">
@@ -29,9 +33,9 @@ export default function ContestCard({ contest }) {
           <ContestCountdown contest={contest} />
           <SyncStatus state={syncState} />
         </div>
-        <div className="flex shrink-0 items-start gap-2">
-          <Button as="a" variant="secondary" size="sm" href={/^https?:\/\//i.test(contest.url) ? contest.url : '#'} target="_blank" rel="noopener noreferrer">View Contest</Button>
-          <CalendarButton contest={contest} syncState={syncState} onChange={setSyncState} />
+        <div className="flex shrink-0 flex-wrap items-start gap-2 sm:justify-end">
+          <Button as="a" variant="secondary" size="sm" className="whitespace-nowrap shrink-0" href={/^https?:\/\//i.test(contest.url) ? contest.url : '#'} target="_blank" rel="noopener noreferrer">View Contest</Button>
+          <CalendarButton contest={contest} syncState={syncState} onChange={handleSyncChange} />
         </div>
       </article>
     </li>

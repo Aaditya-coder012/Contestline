@@ -3,6 +3,7 @@ export const PLATFORMS = [
   { id: 'codeforces', name: 'Codeforces', stripe: 'bg-cf', text: 'text-cf' },
   { id: 'leetcode', name: 'LeetCode', stripe: 'bg-lc', text: 'text-lc' },
   { id: 'codechef', name: 'CodeChef', stripe: 'bg-cc', text: 'text-cc' },
+  { id: 'atcoder', name: 'AtCoder', stripe: 'bg-ac', text: 'text-ac' },
 ];
 export const getPlatform = (id) => PLATFORMS.find((p) => p.id === id);
 export const STATUS_OPTIONS = [
@@ -11,4 +12,8 @@ export const STATUS_OPTIONS = [
   { value: 'live', label: 'Live now' },
   { value: 'completed', label: 'Completed' },
   { value: 'cancelled', label: 'Cancelled' },
+];
+export const SORT_OPTIONS = [
+  { value: 'startTime', label: 'Soonest first' },
+  { value: '-startTime', label: 'Latest first' },
 ];

@@ -156,6 +156,220 @@ describe('AI Analyst Taxonomy & Deterministic Analytics Engine', () => {
     expect(merged.contests).toHaveLength(2);
     expect(merged.problems).toHaveLength(1);
   });
+
+  test('does not map generic "data structures" tag to Segment Tree', () => {
+    expect(mapTagsToCanonicalTopics(['data structures'])).toEqual([]);
+    expect(mapTagsToCanonicalTopics(['segment tree'])).toEqual(['Segment Tree']);
+  });
+
+  test('excludes unrated Codeforces problems from 800-1199 band and preserves LC AC-only solves when CF is also synced', () => {
+    const analytics = buildAnalytics({
+      contests: [],
+      problems: [
+        {
+          platform: 'codeforces',
+          problemKey: 'codeforces:2000-A',
+          externalId: '2000-A',
+          name: 'Unrated CF Problem',
+          difficultyTier: 'Unknown',
+          rawDifficulty: null,
+          topics: ['Arrays'],
+          solved: true,
+          attempts: 1,
+          verdicts: ['OK'],
+          timestamp: null,
+          source: 'codeforces-api',
+        },
+        {
+          platform: 'codeforces',
+          problemKey: 'codeforces:2000-B',
+          externalId: '2000-B',
+          name: 'Rated 1000 CF Problem',
+          difficultyTier: 'Easy',
+          rawDifficulty: 1000,
+          topics: ['Arrays'],
+          solved: true,
+          attempts: 1,
+          verdicts: ['OK'],
+          timestamp: new Date('2026-10-01'),
+          source: 'codeforces-api',
+        },
+        {
+          platform: 'leetcode',
+          problemKey: 'leetcode:two-sum',
+          externalId: 'two-sum',
+          name: 'Two Sum',
+          difficultyTier: 'Unknown',
+          rawDifficulty: null,
+          topics: [],
+          solved: true,
+          attempts: 1,
+          verdicts: ['AC'],
+          timestamp: new Date('2026-11-25'),
+          source: 'leetcode-recent-ac',
+        },
+      ],
+      topicAggregates: [{ platform: 'leetcode', topic: 'Arrays', solvedCount: 12 }],
+    }, [], new Date('2026-12-01T00:00:00Z'));
+
+    const cf = analytics.platformBreakdown.find((p) => p.platform === 'codeforces');
+    const band800 = cf.ratingBands.find((b) => b.band === '800–1199');
+    expect(band800.attempted).toBe(1);
+    expect(analytics.overall.totalProblemsAttempted).toBe(2);
+    expect(analytics.overall.totalProblemsSolved).toBe(3);
+    expect(analytics.overall.overallSuccessRate).toBe(100);
+    // Null-timestamp problem must not distort historical vs recent accuracy trend
+    expect(analytics.overall.recentVsHistorical.recentSuccessRate).toBeNull();
+    expect(analytics.overall.recentVsHistorical.historicalSuccessRate).toBe(100);
+  });
+
+  test('includes manual and atcoder platforms dynamically in platformBreakdown and preserves topicAggregates when requested', () => {
+    const analytics = buildAnalytics({
+      contests: [
+        { platform: 'atcoder', externalId: 'abc-380', name: 'ABC 380', date: new Date('2026-11-01'), newRating: 950, ratingChange: 45 },
+      ],
+      problems: [
+        { platform: 'manual', problemKey: 'manual:import:p1', externalId: 'import:p1', name: 'Manual P1', difficultyTier: 'Medium', topics: ['Greedy'], solved: true, attempts: 1, verdicts: ['OK'], timestamp: new Date('2026-11-02'), source: 'manual-csv' },
+      ],
+      topicAggregates: [],
+    }, []);
+
+    expect(analytics.platformBreakdown.some((p) => p.platform === 'atcoder')).toBe(true);
+    expect(analytics.platformBreakdown.some((p) => p.platform === 'manual')).toBe(true);
+    expect(analytics.overall.latestRatings.atcoder.rating).toBe(950);
+
+    const existing = {
+      contests: [],
+      problems: [],
+      topicAggregates: [{ platform: 'leetcode', topic: 'Arrays', solvedCount: 30 }],
+    };
+    const mergedPreserved = mergeSnapshots(existing, {
+      contests: [],
+      problems: [],
+      topicAggregates: [],
+      preserveExistingAggregates: true,
+    });
+    expect(mergedPreserved.topicAggregates).toEqual(existing.topicAggregates);
+  });
+
+  test('computes accurate solved, submission, difficulty, and bounded solve-rate metrics from profile-level stats when per-problem logs are empty', () => {
+    const analytics = buildAnalytics({
+      contests: [],
+      problems: [],
+      topicAggregates: [],
+      platformStatus: {
+        leetcode: {
+          connected: true,
+          handle: 'neal_wu',
+          solvedCount: 253,
+          attemptedCount: 255,
+          acceptedSubmissions: 440,
+          totalSubmissions: 541,
+          difficultyTotals: {
+            Easy: { count: 60, submissions: 76, attempted: 60, totalSubmissions: 83 },
+            Medium: { count: 141, submissions: 236, attempted: 142, totalSubmissions: 284 },
+            Hard: { count: 52, submissions: 128, attempted: 53, totalSubmissions: 174 },
+          },
+          profileStats: { currentRating: 3686, globalRanking: 2, topPercentage: 0.01 },
+        },
+        codechef: {
+          connected: true,
+          handle: 'gennady.korotkevich',
+          solvedCount: 632,
+          profileStats: { currentRating: 3355, maxRating: 3445 },
+        },
+      },
+    }, []);
+
+    expect(analytics.dataAvailability.hasAnyData).toBe(true);
+    expect(analytics.dataAvailability.hasProblemData).toBe(true);
+    expect(analytics.dataAvailability.hasAttemptVerdictData).toBe(true);
+    expect(analytics.dataAvailability.hasProfileTotals).toBe(true);
+
+    expect(analytics.overall.totalProblemsSolved).toBe(885);
+    expect(analytics.overall.totalProblemsAttempted).toBe(255);
+    expect(analytics.overall.overallSuccessRate).toBe(99);
+    expect(analytics.overall.totalSubmissions).toBe(541);
+    expect(analytics.overall.acceptedSubmissions).toBe(440);
+    expect(analytics.overall.unsuccessfulSubmissions).toBe(101);
+    expect(analytics.overall.overallAcceptanceRate).toBe(81);
+
+    const lc = analytics.platformBreakdown.find((p) => p.platform === 'leetcode');
+    expect(lc.uniqueSolved).toBe(253);
+    expect(lc.uniqueAttempted).toBe(255);
+    expect(lc.currentRating).toBe(3686);
+    expect(lc.globalRanking).toBe(2);
+    expect(lc.topPercentage).toBe(0.01);
+
+    const cc = analytics.platformBreakdown.find((p) => p.platform === 'codechef');
+    expect(cc.uniqueSolved).toBe(632);
+    expect(cc.uniqueAttempted).toBe(0);
+    expect(cc.successRate).toBeNull();
+    expect(cc.currentRating).toBe(3355);
+    expect(cc.maxRating).toBe(3445);
+
+    const easy = analytics.difficultyAnalysis.find((d) => d.tier === 'Easy');
+    const medium = analytics.difficultyAnalysis.find((d) => d.tier === 'Medium');
+    const hard = analytics.difficultyAnalysis.find((d) => d.tier === 'Hard');
+    expect(easy).toEqual({ tier: 'Easy', attempted: 60, solved: 60, successRate: 100 });
+    expect(medium).toEqual({ tier: 'Medium', attempted: 142, solved: 141, successRate: 99 });
+    expect(hard).toEqual({ tier: 'Hard', attempted: 53, solved: 52, successRate: 98 });
+
+    expect(analytics.overall.latestRatings.leetcode.rating).toBe(3686);
+    expect(analytics.overall.latestRatings.codechef.rating).toBe(3355);
+  });
+
+  test('populates activityBuckets for LeetCode submissionCalendar, contest-problems, and CodeChef contests without fabricating acceptanceOverTime', () => {
+    const now = new Date('2026-12-29T00:00:00Z');
+    const withCalendar = buildAnalytics({
+      contests: [],
+      problems: [],
+      platformStatus: {
+        leetcode: {
+          connected: true,
+          handle: 'lee215',
+          solvedCount: 100,
+          activityCalendar: [
+            { date: '2026-11-10', count: 5 },
+            { date: '2026-12-20', count: 3 },
+            { date: '2026-12-27', count: 4 },
+          ],
+        },
+      },
+    }, [], now);
+    expect(withCalendar.acceptanceOverTime).toHaveLength(0);
+    expect(withCalendar.dataAvailability.hasActivityTrendData).toBe(true);
+    expect(withCalendar.overall.practiceConsistency.totalActiveDays).toBe(3);
+    expect(withCalendar.trendsByRange.all.activityMode).toBe('submissions');
+    expect(withCalendar.trendsByRange.all.activitySummary).toEqual({ totalSubmissions: 12, activeDays: 3 });
+    expect(withCalendar.trendsByRange.all.activityBuckets.map((b) => [b.period, b.count])).toEqual([
+      ['2026-11', 5],
+      ['2026-12', 7],
+    ]);
+
+    const withContests = buildAnalytics({
+      contests: [
+        { platform: 'leetcode', externalId: 'w1', name: 'Weekly 1', date: new Date('2026-10-10T00:00:00Z'), problemsSolved: 3, problemsAttempted: 4 },
+        { platform: 'leetcode', externalId: 'w2', name: 'Weekly 2', date: new Date('2026-10-17T00:00:00Z'), problemsSolved: 4, problemsAttempted: 4 },
+      ],
+      problems: [],
+    }, [], now);
+    expect(withContests.trendsByRange.all.activityMode).toBe('contest-problems');
+    expect(withContests.trendsByRange.all.activityBuckets).toEqual([
+      { period: '2026-10', solved: 7, attempted: 8, successRate: 88 },
+    ]);
+
+    const ccOnly = buildAnalytics({
+      contests: [
+        { platform: 'codechef', externalId: 's1', name: 'Starters 1', date: new Date('2026-09-05T00:00:00Z'), newRating: 1600 },
+        { platform: 'codechef', externalId: 's2', name: 'Starters 2', date: new Date('2026-09-12T00:00:00Z'), newRating: 1650 },
+      ],
+      problems: [],
+    }, [], now);
+    expect(ccOnly.trendsByRange.all.activityMode).toBe('contests');
+    expect(ccOnly.trendsByRange.all.activityBuckets[0].count).toBe(2);
+    expect(ccOnly.trendsByRange['7d'].activityBuckets).toHaveLength(0);
+  });
 });
 
 describe('Gemini Service Offline Fallback & Schema Validation', () => {

@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const path = require('path');
 const dotenv = require('dotenv');
 const { z } = require('zod');
@@ -6,7 +7,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 if (process.env.NODE_ENV === 'test') {
-  process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:27017/contestline-test';
+  if (process.env.MONGODB_URI === undefined) process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/contestline-test';
   process.env.SESSION_SECRET ||= 'test-session-secret-test-session-secret';
   process.env.TOKEN_ENCRYPTION_KEY ||= 'ab'.repeat(32);
 }
@@ -17,8 +18,10 @@ const optStr = z.string().optional().default('');
 const strWithDefault = (def) =>
   z.preprocess((v) => (v === undefined || v === '' ? def : v), z.string());
 
-const DEV_SESSION_SECRET = 'contestline-dev-session-secret-0123456789abcdef';
-const DEV_TOKEN_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const usingEphemeralSessionSecret = !process.env.SESSION_SECRET;
+const usingEphemeralEncryptionKey = !process.env.TOKEN_ENCRYPTION_KEY;
+const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+const EPHEMERAL_TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
 
 const schema = z
   .object({
@@ -27,8 +30,8 @@ const schema = z
     MONGODB_URI: optStr,
     CLIENT_URL: z.preprocess((v) => (v === undefined || v === '' ? process.env.APP_URL || 'http://localhost:3000' : v), z.string().url()),
     TRUST_PROXY: z.coerce.number().int().min(0).default(1),
-    SESSION_SECRET: strWithDefault(DEV_SESSION_SECRET).pipe(z.string().min(32, 'SESSION_SECRET must be at least 32 characters')),
-    TOKEN_ENCRYPTION_KEY: strWithDefault(DEV_TOKEN_ENCRYPTION_KEY).pipe(
+    SESSION_SECRET: strWithDefault(EPHEMERAL_SESSION_SECRET).pipe(z.string().min(32, 'SESSION_SECRET must be at least 32 characters')),
+    TOKEN_ENCRYPTION_KEY: strWithDefault(EPHEMERAL_TOKEN_ENCRYPTION_KEY).pipe(
       z.string().regex(/^[0-9a-fA-F]{64}$/, 'TOKEN_ENCRYPTION_KEY must be 64 hex characters')
     ),
     GOOGLE_CLIENT_ID: optStr,
@@ -67,6 +70,8 @@ const env = Object.freeze({
   CLIENT_ORIGIN: new URL(clientUrl).origin,
   isProd: e.NODE_ENV === 'production',
   isTest: e.NODE_ENV === 'test',
+  usingEphemeralSessionSecret,
+  usingEphemeralEncryptionKey,
   GOOGLE_AUTH_REDIRECT_URI: e.GOOGLE_AUTH_REDIRECT_URI || `${clientUrl}/api/auth/google/callback`,
   GOOGLE_CALENDAR_REDIRECT_URI: e.GOOGLE_CALENDAR_REDIRECT_URI || `${clientUrl}/api/calendar/callback`,
   CLIST_RESOURCE_ID_LIST: e.CLIST_RESOURCE_IDS.split(',').map((s) => s.trim()).filter(Boolean),

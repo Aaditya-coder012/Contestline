@@ -1,6 +1,6 @@
 // Minimal structured JSON logger. Reads LOG_LEVEL directly so it never depends on env.js.
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40, silent: 99 };
-const SENSITIVE = /(token|authorization|api_?key|secret|password|cookie|code)$/i;
+const SENSITIVE = /(token|authorization|api_?key|secret|password|cookie|auth_?code|oauth_?code)$/i;
 
 function threshold() {
   const configured = process.env.LOG_LEVEL;

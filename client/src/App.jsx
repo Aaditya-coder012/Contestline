@@ -9,6 +9,8 @@ import ContestDetailsPage from './pages/ContestDetailsPage.jsx';
 import AnalystPage from './pages/AnalystPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import AuthCallbackPage from './pages/AuthCallbackPage.jsx';
+import PrivacyPage from './pages/PrivacyPage.jsx';
+import TermsPage from './pages/TermsPage.jsx';
 import FloatingAssistant from './components/assistant/FloatingAssistant.jsx';
 
 function ProtectedRoute({ children }) {
@@ -27,6 +29,8 @@ export default function App() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-8">
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
           <Route path="/analyst" element={<ProtectedRoute><AnalystPage /></ProtectedRoute>} />

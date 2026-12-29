@@ -12,10 +12,10 @@ const REAL_APP_CAPABILITIES = {
   appName: 'Contestline (formerly DSA Sync)',
   pages: {
     '/': 'Home page showing the next real upcoming coding contest countdown and Google Sign-In.',
-    '/dashboard': 'Contests dashboard tracking upcoming, live, and completed Codeforces, LeetCode, and CodeChef contests with platform/status/date/search filters and 1-click Add to Calendar.',
+    '/dashboard': 'Contests dashboard tracking upcoming, live, and completed Codeforces, LeetCode, CodeChef, and AtCoder contests with platform/status/date/search filters, frequency & difficulty chart, AI Prep Plan modal, and 1-click Add to Calendar.',
     '/analyst': 'AI Performance Analyst for syncing Codeforces/LeetCode/CodeChef handles, CSV/JSON history import, simulated demo mode, 35-topic breakdown across Fundamentals/DS/Algorithms/Advanced, difficulty/trend analysis, trackable 7/14/30-day study plans, verified problem recommendations, and historical report comparison.',
     '/settings': 'Settings page for configuring followed platforms, automatic Google Calendar sync toggle, connecting/reconnecting Google Calendar, and choosing display timezone.',
-    '/contests/:id': 'Contest details page with countdown, platform link, and Google Calendar event management.',
+    '/contests/:id': 'Contest details page with countdown, platform link, AI Prep Plan modal, and Google Calendar event management.',
   },
   importantFacts: [
     'Contest reminders are delivered through Google Calendar (1 hour before contest start when added to your connected Google Calendar). Contestline does not send standalone SMTP emails outside Google Calendar notifications.',
@@ -194,15 +194,15 @@ function buildOfflineAssistantReply({ message, context }) {
   if (q.includes('email') || q.includes('notification')) {
     return {
       answer:
-        'Contestline does not send standalone SMTP emails. Instead, reminders work through Google Calendar: connect your calendar in Settings and add any contest (or enable Automatic sync) to receive a 60-minute-before notification directly from Google Calendar.',
+        'Contestline does not send standalone SMTP emails. Instead, reminders work through Google Calendar: click "Add to Calendar" on any contest (or connect Google Calendar in Settings for automatic sync) to get a 60-minute-before reminder directly from Google Calendar.',
       modelUsed: 'offline-deterministic-assistant',
       isFallback: true,
     };
   }
   if (q.includes('calendar') || q.includes('reminder') || q.includes('auto sync') || q.includes('schedule')) {
-    const calState = prefs.googleCalendarConnected ? 'currently connected' : 'not connected yet';
+    const calState = prefs.googleCalendarConnected ? 'connected for auto-sync' : 'not connected yet';
     return {
-      answer: `Your Google Calendar is ${calState}. To set up reminders:\n1. Open Settings and click "Connect Google Calendar".\n2. Optionally check "Add new contests to my calendar automatically" under Automatic synchronization and save.\n3. On the Contests page, click "Add to Calendar" on any contest—each event sets an automatic reminder 1 hour before start.`,
+      answer: `Your Google Calendar is ${calState}. To set up reminders:\n1. On the Contests page, click "Add to Calendar" on any contest to add it directly to Google Calendar.\n2. Or open Settings and click "Connect Google Calendar" to enable automatic syncing with 1-hour reminders for supported accounts.`,
       modelUsed: 'offline-deterministic-assistant',
       isFallback: true,
     };
@@ -218,7 +218,7 @@ function buildOfflineAssistantReply({ message, context }) {
   if (q.includes('how does') || q.includes('get started') || q.includes('what can') || q.includes('use ')) {
     return {
       answer:
-        `Contestline (DSA Sync) brings together two workflows:\n1. Contest Tracker & Calendar Sync (Contests + Settings): tracks upcoming Codeforces, LeetCode, and CodeChef contests in your timezone and adds 1-hour reminder events to Google Calendar.\n2. AI Performance Analyst: analyzes your unique solved problems, topic accuracy across 35 DSA topics, difficulty progression, and generates personalized 7/14/30-day study plans.${pagePath === '/analyst' ? '\n\nSince you are on the Analyst page right now, try clicking any topic in the table or hitting "Generate AI Report"!' : ''}`,
+        `Contestline (DSA Sync) brings together two workflows:\n1. Contest Tracker & Calendar Sync (Contests + Settings): tracks upcoming Codeforces, LeetCode, CodeChef, and AtCoder contests in your timezone, provides an AI Prep Plan modal per contest, and adds 1-hour reminder events to Google Calendar.\n2. AI Performance Analyst: analyzes your unique solved problems, topic accuracy across 35 DSA topics, difficulty progression, and generates personalized 7/14/30-day study plans.${pagePath === '/analyst' ? '\n\nSince you are on the Analyst page right now, try clicking any topic in the table or hitting "Generate AI Report"!' : ''}`,
       modelUsed: 'offline-deterministic-assistant',
       isFallback: true,
     };
@@ -245,8 +245,8 @@ function buildOfflineAssistantReply({ message, context }) {
     const list = upcoming.slice(0, 3).map((c) => `• ${c.title} (${c.platform})`).join('\n');
     return {
       answer: upcoming.length
-        ? `Your next upcoming contests across followed platforms:\n${list}\n\nOpen the Contests dashboard to filter by platform or add them to Google Calendar.`
-        : 'Open the Contests page to filter upcoming Codeforces, LeetCode, and CodeChef rounds in your chosen timezone.',
+        ? `Your next upcoming contests across followed platforms:\n${list}\n\nOpen the Contests dashboard to filter by platform, generate an AI Prep Plan, or add them to Google Calendar.`
+        : 'Open the Contests page to filter upcoming Codeforces, LeetCode, CodeChef, and AtCoder rounds in your chosen timezone.',
       modelUsed: 'offline-deterministic-assistant',
       isFallback: true,
     };
@@ -358,7 +358,7 @@ function buildOfflineAssistantReply({ message, context }) {
   return {
     answer: perf.hasAnyData
       ? `I'm looking at your Contestline profile (${perf.uniqueSolved}/${perf.uniqueAttempted} problems solved, ${perf.overallSuccessRate ?? 'N/A'}% accuracy, ${perf.totalContests} contests).\n• Top strength: ${perf.strengths?.[0] || 'Keep logging problems to unlock'}\n• Immediate focus: ${perf.weaknesses?.[0] || 'None flagged'}\n\nAsk me for a 5-problem set, how to use Google Calendar reminders, or details about any topic!`
-      : `Welcome to Contestline (DSA Sync)! I can help you track upcoming Codeforces/LeetCode/CodeChef contests, enable 1-hour Google Calendar reminders in Settings, or analyze your DSA performance on the AI Performance Analyst page. Ask me anything!`,
+      : `Welcome to Contestline (DSA Sync)! I can help you track upcoming Codeforces/LeetCode/CodeChef/AtCoder contests, generate AI Prep Plans, enable 1-hour Google Calendar reminders in Settings, or analyze your DSA performance on the AI Performance Analyst page. Ask me anything!`,
     modelUsed: 'offline-deterministic-assistant',
     isFallback: true,
   };

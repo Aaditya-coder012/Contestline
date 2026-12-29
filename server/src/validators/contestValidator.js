@@ -46,4 +46,10 @@ const listQuerySchema = z.object({
 
 const idParamsSchema = z.object({ id: objectId });
 
-module.exports = { validateContest, canonicalSchema, listQuerySchema, idParamsSchema, objectId };
+const prepBodySchema = z.object({
+  focusTags: z.array(z.string().trim().min(1).max(40)).max(8).optional().default([]),
+  experienceLevel: z.enum(['beginner', 'intermediate', 'advanced']).optional().default('intermediate'),
+  timeAvailable: z.enum(['1h', '2h', '3h', 'full-day']).optional().default('2h'),
+});
+
+module.exports = { validateContest, canonicalSchema, listQuerySchema, idParamsSchema, prepBodySchema, objectId };

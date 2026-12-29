@@ -23,22 +23,19 @@ function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
   if (isMongoOfflineError(err)) {
     logger.warn('Database offline — returning fallback response', { path: req.path, method: req.method });
-    if (req.method === 'GET') {
-      if (req.path === '/api/contests' || req.path === '/api/contests/') {
-        return res.json({
-          success: true,
-          data: { contests: [] },
-          meta: {
-            total: 0,
-            page: 1,
-            limit: 20,
-            totalPages: 1,
-            serverTime: new Date().toISOString(),
-            sourceHealth: { lastSuccessAt: null, lastAttemptAt: null, lastError: 'Database offline', stale: true },
-          },
-        });
-      }
-      return res.json(req.path.endsWith('s') || req.path.endsWith('s/') ? [] : {});
+    if (req.method === 'GET' && (req.path === '/api/contests' || req.path === '/api/contests/')) {
+      return res.json({
+        success: true,
+        data: { contests: [] },
+        meta: {
+          total: 0,
+          page: 1,
+          limit: 20,
+          totalPages: 1,
+          serverTime: new Date().toISOString(),
+          sourceHealth: { lastSuccessAt: null, lastAttemptAt: null, lastError: 'Database offline', stale: true },
+        },
+      });
     }
     return sendError(res, 503, 'DATABASE_OFFLINE', 'Service temporarily unavailable (database offline)');
   }

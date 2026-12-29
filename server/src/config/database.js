@@ -5,14 +5,19 @@ const logger = require('./logger');
 mongoose.set('strictQuery', true);
 mongoose.set('bufferCommands', false);
 
+let listenersBound = false;
+
 async function connectDatabase(uri = env.MONGODB_URI) {
   if (!uri) {
     logger.info('MONGODB_URI not configured — running in in-memory fallback mode');
     return null;
   }
-  mongoose.connection.on('disconnected', () => logger.warn('MongoDB disconnected'));
-  mongoose.connection.on('reconnected', () => logger.info('MongoDB reconnected'));
-  mongoose.connection.on('error', (err) => logger.error('MongoDB error', { err }));
+  if (!listenersBound) {
+    listenersBound = true;
+    mongoose.connection.on('disconnected', () => logger.warn('MongoDB disconnected'));
+    mongoose.connection.on('reconnected', () => logger.info('MongoDB reconnected'));
+    mongoose.connection.on('error', (err) => logger.error('MongoDB error', { err }));
+  }
   try {
     await mongoose.connect(uri, { serverSelectionTimeoutMS: 3000, maxPoolSize: 10 });
     logger.info('MongoDB connected');

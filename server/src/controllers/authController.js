@@ -42,7 +42,7 @@ exports.googleCallback = async (req, res) => {
 exports.logout = async (req, res, next) => {
   try {
     await authService.destroySession(req);
-    res.clearCookie(SESSION_COOKIE, { httpOnly: true, sameSite: 'lax', secure: env.isProd, path: '/' });
+    res.clearCookie(SESSION_COOKIE, { httpOnly: true, sameSite: 'lax', secure: req.secure || env.isProd, path: '/' });
     return sendSuccess(res, { loggedOut: true });
   } catch (err) { next(err); }
 };

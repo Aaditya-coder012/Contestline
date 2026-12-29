@@ -7,6 +7,7 @@ const {
   syncHistorySchema,
   importHistorySchema,
   generateReportSchema,
+  reportIdParamsSchema,
   toggleTaskSchema,
   chatSchema,
 } = require('../validators/analystValidator');
@@ -29,7 +30,7 @@ router.post('/import', syncLimiter, validate({ body: importHistorySchema }), ctr
 router.post('/load-demo', syncLimiter, ctrl.loadDemo);
 router.post('/clear-demo', syncLimiter, ctrl.clearDemo);
 router.post('/generate-report', aiLimiter, validate({ body: generateReportSchema }), ctrl.generateReport);
-router.patch('/reports/:reportId/tasks', syncLimiter, validate({ body: toggleTaskSchema }), ctrl.toggleTask);
+router.patch('/reports/:reportId/tasks', syncLimiter, validate({ params: reportIdParamsSchema, body: toggleTaskSchema }), ctrl.toggleTask);
 router.post('/chat', aiLimiter, validate({ body: chatSchema }), ctrl.chat);
 
 module.exports = router;

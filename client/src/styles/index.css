@@ -21,6 +21,7 @@
     --color-cf: 47 111 219;
     --color-lc: 217 142 4;
     --color-cc: 122 78 45;
+    --color-ac: 109 74 203;
     --shadow-card: 0 1px 0 rgba(24, 33, 43, 0.04), 0 6px 18px -10px rgba(24, 33, 43, 0.25);
   }
 
@@ -42,6 +43,7 @@
     --color-cf: 110 162 247;
     --color-lc: 245 180 51;
     --color-cc: 214 150 104;
+    --color-ac: 168 139 250;
     --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px -10px rgba(0, 0, 0, 0.65);
   }
 

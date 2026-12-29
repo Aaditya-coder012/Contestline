@@ -45,7 +45,7 @@ const VERIFIED_PROBLEM_CATALOG = [
   { name: 'Roads not only in Berland', platform: 'codeforces', difficulty: 'Hard', topics: ['Disjoint Set Union', 'Trees'], url: 'https://codeforces.com/problemset/problem/25/D' },
   { name: 'Fox And Names', platform: 'codeforces', difficulty: 'Medium', topics: ['Topological Sorting', 'Graphs'], url: 'https://codeforces.com/problemset/problem/510/C' },
   { name: 'Prefixes and Suffixes', platform: 'codeforces', difficulty: 'Hard', topics: ['String Matching (KMP / Z)', 'Strings'], url: 'https://codeforces.com/problemset/problem/432/D' },
-  { name: 'Company Queries II', platform: 'codeforces', difficulty: 'Medium', topics: ['LCA & Binary Lifting', 'Trees'], url: 'https://codeforces.com/problemset/problem/1670/C' },
+  { name: 'A and B and Lecture Rooms', platform: 'codeforces', difficulty: 'Hard', topics: ['LCA & Binary Lifting', 'Trees'], url: 'https://codeforces.com/problemset/problem/519/E' },
 ];
 
 function recommendProblems({ topics = [], solvedProblemNames = new Set(), comfortableDifficulty = null, limit = 6 }) {

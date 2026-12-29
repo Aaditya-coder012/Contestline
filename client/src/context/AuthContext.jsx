@@ -15,13 +15,13 @@ function friendlyAuthError(err) {
   const code = err?.code || '';
   if (code === 'auth/popup-blocked') return 'Pop-up was blocked by your browser. Please allow pop-ups and try again.';
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'Google sign-in was cancelled. If Google showed a testing-mode access block, sign in with the project test account or add your email under Test users in Google Cloud Console.';
+    return 'Google sign-in was cancelled. You can still use "Add to Calendar" on any contest to add it directly.';
   }
   if (code === 'auth/unauthorized-domain') {
     return 'This domain is not authorized for Google Sign-In yet. Open the app via the preview URL and try again.';
   }
   if (code === 'auth/access-denied' || /access_denied|verification/i.test(err?.message || '')) {
-    return 'Google blocked access because this OAuth app is in Testing mode. Sign in with an approved test account or add your email to Test users in Google Cloud Console.';
+    return 'Google blocked Calendar API access because this app is awaiting Google verification. Use "Add to Calendar" on any contest to add it directly.';
   }
   return err?.message || 'Sign-in did not complete. Please try again.';
 }

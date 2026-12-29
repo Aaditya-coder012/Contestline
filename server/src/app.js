@@ -46,7 +46,11 @@ function createApp({ sessionStore } = {}) {
 
   app.get('/health', (req, res) => {
     const db = isDatabaseConnected();
-    res.status(db ? 200 : 503).json({ status: db ? 'ok' : 'degraded', db: db ? 'connected' : 'disconnected', uptime: Math.round(process.uptime()) });
+    const uptime = Math.round(process.uptime());
+    if (!env.MONGODB_URI) {
+      return res.status(200).json({ status: 'ok', db: 'in-memory', uptime });
+    }
+    return res.status(db ? 200 : 503).json({ status: db ? 'ok' : 'degraded', db: db ? 'connected' : 'disconnected', uptime });
   });
 
   app.use('/api', apiLimiter);

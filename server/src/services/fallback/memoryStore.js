@@ -294,6 +294,67 @@ async function fetchCodeChefRecords() {
   }));
 }
 
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function parseAtCoderSection(html, sectionId) {
+  const startIdx = html.indexOf(`id="${sectionId}"`);
+  if (startIdx === -1) return [];
+  const after = html.slice(startIdx);
+  const tbodyStart = after.indexOf('<tbody>');
+  const tbodyEnd = after.indexOf('</tbody>');
+  if (tbodyStart === -1 || tbodyEnd === -1 || tbodyEnd <= tbodyStart) return [];
+  const tbody = after.slice(tbodyStart, tbodyEnd);
+  const rows = tbody.match(/<tr[\s\S]*?<\/tr>/g) || [];
+  const records = [];
+
+  for (const row of rows) {
+    const timeMatch = row.match(/fixtime-full['"]>(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})([+-]\d{2})(\d{2})<\/time>/);
+    const linkMatch = row.match(/href="\/contests\/([a-zA-Z0-9_-]+)"[^>]*>([\s\S]*?)<\/a>/);
+    const durMatch = row.match(/<td class="text-center">(\d+):(\d{2})<\/td>/);
+    if (!timeMatch || !linkMatch || !durMatch) continue;
+
+    const isoStart = `${timeMatch[1]}T${timeMatch[2]}${timeMatch[3]}:${timeMatch[4]}`;
+    const startDate = new Date(isoStart);
+    if (Number.isNaN(startDate.getTime())) continue;
+    const durationSec = Number(durMatch[1]) * 3600 + Number(durMatch[2]) * 60;
+    if (!Number.isFinite(durationSec) || durationSec <= 0) continue;
+
+    const slug = linkMatch[1];
+    const title = decodeHtmlEntities(linkMatch[2].replace(/<[^>]+>/g, '').trim());
+    records.push({
+      sourceId: slug,
+      resourceHost: 'atcoder.jp',
+      title,
+      url: `https://atcoder.jp/contests/${slug}`,
+      start: startDate,
+      end: new Date(startDate.getTime() + durationSec * 1000),
+      duration: durationSec,
+    });
+  }
+  return records;
+}
+
+async function fetchAtCoderRecords() {
+  const res = await fetch('https://atcoder.jp/contests/?lang=en', {
+    headers: { Accept: 'text/html' },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`AtCoder HTTP ${res.status}`);
+  const html = await res.text();
+  return [
+    ...parseAtCoderSection(html, 'contest-table-action'),
+    ...parseAtCoderSection(html, 'contest-table-upcoming'),
+    ...parseAtCoderSection(html, 'contest-table-recent').slice(0, 15),
+  ];
+}
+
 let clistDisabledUntil = 0;
 
 async function refreshLiveContests() {
@@ -328,7 +389,12 @@ async function refreshLiveContests() {
   }
 
   if (!rawRecords.length) {
-    const results = await Promise.allSettled([fetchCodeforcesRecords(), fetchLeetCodeRecords(), fetchCodeChefRecords()]);
+    const results = await Promise.allSettled([
+      fetchCodeforcesRecords(),
+      fetchLeetCodeRecords(),
+      fetchCodeChefRecords(),
+      fetchAtCoderRecords(),
+    ]);
     for (const r of results) {
       if (r.status === 'fulfilled') rawRecords.push(...r.value);
       else errors.push(r.reason?.message || 'Source error');
