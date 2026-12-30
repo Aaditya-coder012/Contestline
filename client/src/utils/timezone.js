@@ -1,5 +1,4 @@
 const KEY = 'contestline.timezone';
-const LEGACY_KEY = 'dsa-sync.timezone';
 const listeners = new Set();
 
 export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -8,7 +7,7 @@ export function isValidTimeZone(tz) {
 }
 export function getTimeZone() {
   try {
-    const saved = localStorage.getItem(KEY) || localStorage.getItem(LEGACY_KEY);
+    const saved = localStorage.getItem(KEY);
     if (saved && isValidTimeZone(saved)) return saved;
   } catch { /* storage unavailable */ }
   return browserTimeZone();

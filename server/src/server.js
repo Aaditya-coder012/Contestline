@@ -17,6 +17,10 @@ async function main() {
   const server = app.listen(port, '0.0.0.0', () =>
     logger.info('Contestline API listening', { port, host: '0.0.0.0', env: env.NODE_ENV, dbConnected })
   );
+  server.on('error', (err) => {
+    logger.error('HTTP server failed to start', { port, code: err.code, message: err.message });
+    process.exit(1);
+  });
   const stopJobs = dbConnected
     ? startJobs()
     : (() => { logger.info('Background jobs skipped: running in in-memory mode'); return () => {}; })();

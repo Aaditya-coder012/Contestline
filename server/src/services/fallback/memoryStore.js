@@ -355,6 +355,22 @@ async function fetchAtCoderRecords() {
   ];
 }
 
+async function fetchPublicFeedRecords() {
+  const rawRecords = [];
+  const errors = [];
+  const results = await Promise.allSettled([
+    fetchCodeforcesRecords(),
+    fetchLeetCodeRecords(),
+    fetchCodeChefRecords(),
+    fetchAtCoderRecords(),
+  ]);
+  for (const r of results) {
+    if (r.status === 'fulfilled') rawRecords.push(...r.value);
+    else errors.push(r.reason?.message || 'Source error');
+  }
+  return { records: rawRecords, errors };
+}
+
 let clistDisabledUntil = 0;
 
 async function refreshLiveContests() {
@@ -389,16 +405,9 @@ async function refreshLiveContests() {
   }
 
   if (!rawRecords.length) {
-    const results = await Promise.allSettled([
-      fetchCodeforcesRecords(),
-      fetchLeetCodeRecords(),
-      fetchCodeChefRecords(),
-      fetchAtCoderRecords(),
-    ]);
-    for (const r of results) {
-      if (r.status === 'fulfilled') rawRecords.push(...r.value);
-      else errors.push(r.reason?.message || 'Source error');
-    }
+    const publicFeed = await fetchPublicFeedRecords();
+    rawRecords = publicFeed.records;
+    errors.push(...publicFeed.errors);
   }
 
   const byKey = new Map();
@@ -508,4 +517,5 @@ module.exports = {
   listContests,
   getContestById,
   getSourceHealth,
+  fetchPublicFeedRecords,
 };

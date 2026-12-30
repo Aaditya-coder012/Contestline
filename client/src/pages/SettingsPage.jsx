@@ -8,6 +8,7 @@ import { useTheme } from '../hooks/useTheme.js';
 import { listTimeZones } from '../utils/timezone.js';
 import PlatformSelector from '../components/platform/PlatformSelector.jsx';
 import CalendarConnection from '../components/calendar/CalendarConnection.jsx';
+import ReminderSettings from '../components/reminders/ReminderSettings.jsx';
 import Button from '../components/common/Button.jsx';
 
 const NOTICES = {
@@ -103,6 +104,12 @@ export default function SettingsPage() {
       <section className="space-y-3 border-t border-line pt-8" aria-labelledby="s-cal">
         <h2 id="s-cal" className="text-xl font-bold">Google Calendar</h2>
         <CalendarConnection />
+      </section>
+
+      <section className="space-y-3 border-t border-line pt-8" aria-labelledby="s-reminders">
+        <h2 id="s-reminders" className="text-xl font-bold">Browser notifications &amp; reminders</h2>
+        <p className="text-muted">Get custom browser alerts and in-app notifications before tracked coding contests start (default: 15 minutes).</p>
+        <ReminderSettings />
       </section>
 
       <section className="space-y-3 border-t border-line pt-8" aria-labelledby="s-appearance">

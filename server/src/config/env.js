@@ -28,7 +28,13 @@ const schema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(3000),
     MONGODB_URI: optStr,
-    CLIENT_URL: z.preprocess((v) => (v === undefined || v === '' ? process.env.APP_URL || 'http://localhost:3000' : v), z.string().url()),
+    CLIENT_URL: z.preprocess((v) => {
+      if (v !== undefined && v !== '') return v;
+      if (process.env.APP_URL) return process.env.APP_URL;
+      if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+      if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+      return 'http://localhost:3000';
+    }, z.string().url()),
     TRUST_PROXY: z.coerce.number().int().min(0).default(1),
     SESSION_SECRET: strWithDefault(EPHEMERAL_SESSION_SECRET).pipe(z.string().min(32, 'SESSION_SECRET must be at least 32 characters')),
     TOKEN_ENCRYPTION_KEY: strWithDefault(EPHEMERAL_TOKEN_ENCRYPTION_KEY).pipe(

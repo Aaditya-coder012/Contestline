@@ -5,6 +5,7 @@ import { useTimezone } from '../../hooks/useTimezone.js';
 import { formatDateTime, formatDuration, formatTimeZoneName } from '../../utils/dateFormatter.js';
 import { STATUS_LABEL, STATUS_STYLE } from '../../utils/contestHelpers.js';
 import CalendarButton from '../calendar/CalendarButton.jsx';
+import ReminderButton from '../reminders/ReminderButton.jsx';
 import Button from '../common/Button.jsx';
 import ContestCountdown from './ContestCountdown.jsx';
 import SyncStatus from './SyncStatus.jsx';
@@ -34,6 +35,7 @@ export default function ContestCard({ contest, onSyncChange }) {
           <SyncStatus state={syncState} />
         </div>
         <div className="flex shrink-0 flex-wrap items-start gap-2 sm:justify-end">
+          <ReminderButton contest={contest} size="sm" />
           <Button as="a" variant="secondary" size="sm" className="whitespace-nowrap shrink-0" href={/^https?:\/\//i.test(contest.url) ? contest.url : '#'} target="_blank" rel="noopener noreferrer">View Contest</Button>
           <CalendarButton contest={contest} syncState={syncState} onChange={handleSyncChange} />
         </div>

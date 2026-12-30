@@ -14,15 +14,6 @@ function getAllowedOrigins(req) {
   const appOrigin = extractOrigin(process.env.APP_URL);
   if (appOrigin) allowed.add(appOrigin);
 
-  const ngHosts = String(process.env.NG_ALLOWED_HOSTS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const h of ngHosts) {
-    allowed.add(`https://${h}`);
-    allowed.add(`http://${h}`);
-  }
-
   for (const h of [req.get('host'), req.get('x-forwarded-host')]) {
     if (!h) continue;
     for (const part of String(h).split(',')) {

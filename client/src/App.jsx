@@ -12,6 +12,7 @@ import AuthCallbackPage from './pages/AuthCallbackPage.jsx';
 import PrivacyPage from './pages/PrivacyPage.jsx';
 import TermsPage from './pages/TermsPage.jsx';
 import FloatingAssistant from './components/assistant/FloatingAssistant.jsx';
+import ReminderAlertStack from './components/reminders/ReminderAlertStack.jsx';
 
 function ProtectedRoute({ children }) {
   const { status } = useAuth();
@@ -40,6 +41,7 @@ export default function App() {
         </Routes>
       </main>
       <Footer />
+      <ReminderAlertStack />
       <FloatingAssistant />
     </>
   );

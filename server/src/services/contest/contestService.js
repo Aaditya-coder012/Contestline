@@ -200,6 +200,29 @@ async function getContestSummary(user = null, now = new Date()) {
   return summarizeActiveRows(activeRows, syncMap, now);
 }
 
+let inflightRefresh = null;
+async function ensureContestsFresh(now = new Date()) {
+  if (env.isTest || !isDatabaseConnected()) return;
+  const { refreshContests } = require('./contestRefreshService');
+  const { withLock } = require('../../jobs/lock');
+  const state = await JobState.findById(JOB_NAME).select('lastSuccessAt lastAttemptAt').lean().catch(() => null);
+  const lastSuccessMs = state?.lastSuccessAt ? new Date(state.lastSuccessAt).getTime() : 0;
+  const lastAttemptMs = state?.lastAttemptAt ? new Date(state.lastAttemptAt).getTime() : 0;
+  const staleAfterMs = Math.max(5, env.STALE_AFTER_MINUTES) * 60 * 1000;
+  const retryCooldownMs = 60 * 1000;
+
+  // Fresh enough, or just attempted recently (avoid hammering upstream APIs on outage).
+  if (lastSuccessMs && now.getTime() - lastSuccessMs < staleAfterMs) return;
+  if (lastAttemptMs && now.getTime() - lastAttemptMs < retryCooldownMs) return;
+
+  if (!inflightRefresh) {
+    inflightRefresh = withLock(JOB_NAME, 2 * 60 * 1000, () => refreshContests({ now }))
+      .catch(() => {})
+      .finally(() => { inflightRefresh = null; });
+  }
+  await inflightRefresh;
+}
+
 async function listContests(params, user = null, now = new Date()) {
   const { page, limit, sort } = params;
   const platforms = resolvePlatforms(params.platform, user);
@@ -218,6 +241,8 @@ async function listContests(params, user = null, now = new Date()) {
     const states = await syncStatesFor(user?._id, rows.map((r) => r._id));
     return { items: rows.map((r) => serializeContest(r, now, states.get(String(r._id)))), total, page, limit, sourceHealth, summary };
   }
+
+  await ensureContestsFresh(now);
 
   const filter = buildFilter({ platforms, status: params.status, from: params.from, to: params.to, q: params.q }, now);
   const dir = sort === '-startTime' ? -1 : 1;

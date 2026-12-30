@@ -69,7 +69,7 @@ function createApp({ sessionStore } = {}) {
   app.use('/api', attachUser, csrfGuard, routes);
 
   const clientDist = path.resolve(__dirname, '../../client/dist');
-  if (fs.existsSync(clientDist)) {
+  if (!process.env.VERCEL && fs.existsSync(clientDist)) {
     app.use(express.static(clientDist));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/') || req.path === '/api' || req.path === '/health') return next();

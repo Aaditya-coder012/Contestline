@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { fetchContest } from '../services/contestService.js';
 import { useCalendar } from '../hooks/useCalendar.js';
+import { useReminders } from '../hooks/useReminders.js';
 import { useTimezone } from '../hooks/useTimezone.js';
 import { formatDuration, formatFullDateTime, formatTimeZoneName } from '../utils/dateFormatter.js';
 import { STATUS_LABEL, STATUS_STYLE, isOnCalendar } from '../utils/contestHelpers.js';
+import { LEAD_TIME_OPTIONS } from '../utils/reminderUtils.js';
 import { setServerTime } from '../utils/clock.js';
 import { getPlatform } from '../constants/platforms.js';
 import Button from '../components/common/Button.jsx';
@@ -15,11 +17,13 @@ import ContestCountdown from '../components/contest/ContestCountdown.jsx';
 import SyncStatus from '../components/contest/SyncStatus.jsx';
 import CalendarButton from '../components/calendar/CalendarButton.jsx';
 import ContestPrepModal from '../components/contest/ContestPrepModal.jsx';
+import ReminderButton from '../components/reminders/ReminderButton.jsx';
 
 export default function ContestDetailsPage() {
   const { id } = useParams();
   const [tz] = useTimezone();
   const { remove, busy } = useCalendar();
+  const { prefs, getTrackedEntry, setContestLeadTime } = useReminders();
   const [state, setState] = useState({ contest: null, loading: true, error: null });
   const [syncState, setSyncState] = useState(null);
   const [note, setNote] = useState('');
@@ -47,11 +51,17 @@ export default function ContestDetailsPage() {
     try { await remove(contest.id); setSyncState({ status: 'deleted' }); setNote('Removed from your calendar.'); }
     catch (e) { setNote(e.message); }
   };
+  const trackedEntry = getTrackedEntry(contest.id);
   const rows = [
     ['Starts', `${formatFullDateTime(contest.startTime, tz)} (${formatTimeZoneName(tz, new Date(contest.startTime))})`],
     ['Ends', formatFullDateTime(contest.endTime, tz)],
     ['Duration', formatDuration(contest.duration)],
-    ['Reminder', '1 hour before the start, on Google Calendar'],
+    [
+      'Reminder',
+      trackedEntry
+        ? `${trackedEntry.leadMinutes} min before start (browser/in-app alert) · 1 hour before on Google Calendar`
+        : `Google Calendar: 1 hour before · Default custom alert: ${prefs.defaultLeadMinutes} min before`,
+    ],
   ];
 
   return (
@@ -82,9 +92,25 @@ export default function ContestDetailsPage() {
         </div>
       </dl>
 
-      <div className="flex flex-wrap items-start gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button as="a" variant="secondary" href={safeHref} target="_blank" rel="noopener noreferrer">View Contest</Button>
         <CalendarButton contest={contest} syncState={syncState} onChange={setSyncState} size="md" />
+        <ReminderButton contest={contest} size="md" />
+        {trackedEntry && contest.status === 'upcoming' && (
+          <div className="inline-flex items-center gap-1.5">
+            <label htmlFor="contest-lead-select" className="text-xs font-semibold text-muted">Alert</label>
+            <select
+              id="contest-lead-select"
+              value={trackedEntry.leadMinutes}
+              onChange={(e) => setContestLeadTime(contest.id, Number(e.target.value))}
+              className="rounded-md border border-line bg-surface px-2.5 py-2 text-sm tabular"
+            >
+              {LEAD_TIME_OPTIONS.map((m) => (
+                <option key={m} value={m}>{m}m before</option>
+              ))}
+            </select>
+          </div>
+        )}
         {(contest.status === 'upcoming' || contest.status === 'live') && (
           <Button variant="secondary" onClick={() => setPrepOpen(true)} className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-pine" aria-hidden="true">

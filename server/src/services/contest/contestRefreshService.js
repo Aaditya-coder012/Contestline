@@ -63,19 +63,49 @@ async function reconcileMissing({ now, window, stats }) {
  * a failed/partial fetch keeps last-known-good data untouched.
  * onChanges({newIds, changedIds, cancelledIds}) lets the caller trigger calendar sync without a circular import.
  */
-async function refreshContests({ adapter = getAdapter(), now = new Date(), onChanges } = {}) {
+async function refreshContests(opts = {}) {
+  const hasExplicitAdapter = Object.prototype.hasOwnProperty.call(opts, 'adapter') && Boolean(opts.adapter);
+  const { adapter = getAdapter(), now = new Date(), onChanges } = opts;
   const started = Date.now();
   const stats = { ok: false, complete: false, fetched: 0, rejected: 0, skipped: 0, duplicates: 0, inserted: 0, updated: 0, unchanged: 0, markedStale: 0, autoCancelled: 0, durationMs: 0, error: null };
 
   let result;
-  try {
-    result = await adapter.fetchContests({ endAfter: now });
-  } catch (err) {
-    stats.error = err.message;
-    stats.durationMs = Date.now() - started;
-    logger.error('Contest source failure; keeping last-known-good data', { err, source: adapter.name });
-    await recordRefresh(stats);
-    return stats;
+  if (!hasExplicitAdapter && (!env.CLIST_USERNAME || !env.CLIST_API_KEY)) {
+    const { fetchPublicFeedRecords } = require('../fallback/memoryStore');
+    const publicFeed = await fetchPublicFeedRecords();
+    if (!publicFeed.records.length) {
+      stats.error = publicFeed.errors.join('; ') || 'No contests fetched from public feeds';
+      stats.durationMs = Date.now() - started;
+      logger.warn('Public contest feeds returned no records', { errors: publicFeed.errors });
+      await recordRefresh(stats);
+      return stats;
+    }
+    result = { records: publicFeed.records, rejected: 0, complete: false, window: null };
+  } else {
+    try {
+      result = await adapter.fetchContests({ endAfter: now });
+    } catch (err) {
+      if (!hasExplicitAdapter) {
+        const { fetchPublicFeedRecords } = require('../fallback/memoryStore');
+        const publicFeed = await fetchPublicFeedRecords();
+        if (publicFeed.records.length) {
+          logger.info('CLIST unavailable; refreshed MongoDB from live public contest feeds', { message: err.message });
+          result = { records: publicFeed.records, rejected: 0, complete: false, window: null };
+        } else {
+          stats.error = err.message;
+          stats.durationMs = Date.now() - started;
+          logger.error('Contest source failure; keeping last-known-good data', { err, source: adapter.name });
+          await recordRefresh(stats);
+          return stats;
+        }
+      } else {
+        stats.error = err.message;
+        stats.durationMs = Date.now() - started;
+        logger.error('Contest source failure; keeping last-known-good data', { err, source: adapter.name });
+        await recordRefresh(stats);
+        return stats;
+      }
+    }
   }
 
   stats.fetched = result.records.length;

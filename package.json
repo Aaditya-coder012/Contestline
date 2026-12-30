@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "install:all": "npm install",
-    "dev": "(cd client && PATH=\"$PWD/node_modules/.bin:$PWD/../node_modules/.bin:$PATH\" vite build) && node server/src/server.js",
+    "dev": "(cd client && PATH=\"$PWD/node_modules/.bin:$PWD/../node_modules/.bin:$PATH\" vite build) && PORT=3000 node server/src/server.js",
     "start": "node server/src/server.js",
     "dev:server": "node --watch server/src/server.js",
     "dev:client": "(cd client && PATH=\"$PWD/node_modules/.bin:$PWD/../node_modules/.bin:$PATH\" vite)",
