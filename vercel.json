@@ -1,13 +1,7 @@
 {
-  "installCommand": "npm install",
-  "buildCommand": "npm run build",
+  "installCommand": "cd client && npm install",
+  "buildCommand": "cd client && npm run build",
   "outputDirectory": "client/dist",
-  "functions": {
-    "api/index.js": {
-      "maxDuration": 30,
-      "includeFiles": "firebase-applet-config.json"
-    }
-  },
   "headers": [
     {
       "source": "/sw.js",
@@ -18,8 +12,6 @@
     }
   ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/health", "destination": "/api" },
     { "source": "/((?!api/|health$).*)", "destination": "/index.html" }
   ]
 }
