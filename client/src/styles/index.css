@@ -48,11 +48,20 @@
   }
 
   html {
-    @apply bg-paper text-ink font-sans antialiased transition-colors duration-200;
+    @apply bg-paper text-ink font-sans antialiased transition-colors duration-200 overflow-x-clip;
+    scroll-padding-top: 4.5rem;
   }
 
   body {
-    @apply min-h-screen transition-colors duration-200;
+    @apply min-h-screen transition-colors duration-200 overflow-x-clip;
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  button, a, select, input {
+    touch-action: manipulation;
   }
 
   :focus-visible {

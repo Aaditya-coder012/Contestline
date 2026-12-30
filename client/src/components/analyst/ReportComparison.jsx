@@ -8,12 +8,12 @@ export default function ReportComparison({ reports = [], comparison }) {
   if (!reports.length) return null;
 
   return (
-    <section id="history" className="rounded-lg border border-line bg-surface p-5 shadow-card" aria-labelledby="history-heading">
+    <section id="history" className="rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5" aria-labelledby="history-heading">
       <h2 id="history-heading" className="text-xl font-extrabold tracking-tight">Historical Report Comparison</h2>
       <p className="text-sm text-muted">Each AI report is stored as an immutable snapshot so you can track improvement over time.</p>
 
       {comparison && (
-        <div className="mt-4 grid gap-3 rounded-md border border-line bg-paper/40 p-4 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 rounded-md border border-line bg-paper/40 p-4 sm:grid-cols-3">
           <div>
             <p className="text-xs font-semibold text-muted">Contests Delta</p>
             <p className="mt-1 text-lg font-extrabold tabular">{formatDelta(comparison.contestsDelta)}</p>
@@ -27,7 +27,7 @@ export default function ReportComparison({ reports = [], comparison }) {
             <p className="mt-1 text-lg font-extrabold tabular">{formatDelta(comparison.successRateDelta, '%')}</p>
           </div>
           {(comparison.resolvedWeaknesses?.length > 0 || comparison.persistentWeaknesses?.length > 0) && (
-            <div className="sm:col-span-3 flex flex-wrap gap-4 border-t border-line pt-2 text-xs">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-2 text-xs sm:col-span-3">
               {comparison.resolvedWeaknesses?.length > 0 && (
                 <span className="text-pine-dark">
                   Improved out of Weak: <strong>{comparison.resolvedWeaknesses.join(', ')}</strong>
@@ -45,9 +45,9 @@ export default function ReportComparison({ reports = [], comparison }) {
 
       <ul className="mt-4 divide-y divide-line">
         {reports.slice(0, 6).map((r) => (
-          <li key={r._id || r.createdAt} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-ink">{r.aiReport?.summary || 'Performance Snapshot'}</p>
+          <li key={r._id || r.createdAt} className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="break-words text-sm font-semibold text-ink">{r.aiReport?.summary || 'Performance Snapshot'}</p>
               <p className="text-xs text-muted tabular">
                 {new Date(r.createdAt).toLocaleString()} · {r.dailyMinutes || 90}m/day plan
               </p>

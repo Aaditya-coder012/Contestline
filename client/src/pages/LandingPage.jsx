@@ -50,12 +50,12 @@ export default function LandingPage() {
   const platform = nextContest ? getPlatform(nextContest.platform) : null;
 
   return (
-    <div className="space-y-20">
-      <section className="grid items-center gap-10 md:grid-cols-[1.2fr_1fr]">
-        <div>
-          <h1 className="text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">Every coding contest, already on your calendar.</h1>
-          <p className="mt-5 max-w-prose text-lg text-muted">Contestline gathers upcoming contests from Codeforces, LeetCode, CodeChef, and AtCoder, adds the ones you care about to Google Calendar, and analyzes your contest performance.</p>
-          <div className="mt-8 flex flex-wrap items-center gap-4">
+    <div className="space-y-12 sm:space-y-20">
+      <section className="grid items-center gap-8 md:grid-cols-[1.2fr_1fr] md:gap-10">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl">Every coding contest, already on your calendar.</h1>
+          <p className="mt-4 max-w-prose text-base text-muted sm:mt-5 sm:text-lg">Contestline gathers upcoming contests from Codeforces, LeetCode, CodeChef, and AtCoder, adds the ones you care about to Google Calendar, and analyzes your contest performance.</p>
+          <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-4">
             {isAuthed ? (
               <>
                 <Button as={Link} to="/dashboard" className="px-6 py-3 text-base">Go to Contests</Button>
@@ -83,7 +83,7 @@ export default function LandingPage() {
             </p>
           )}
         </div>
-        <div aria-label="Next upcoming contest" className="rotate-1 rounded-lg border border-line bg-surface p-5 shadow-card">
+        <div aria-label="Next upcoming contest" className="min-w-0 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5 md:rotate-1">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-muted">Next upcoming contest</p>
             {nextContest && (

@@ -2,18 +2,23 @@ const crypto = require('crypto');
 const { auth: googleAuth } = require('@googleapis/calendar');
 const env = require('../../config/env');
 const logger = require('../../config/logger');
-const { CALENDAR_SCOPE, CALENDAR_SCOPES, createOAuthClient, createCalendarApi } = require('../../config/google');
+const { CALENDAR_SCOPE, CALENDAR_SCOPES, isGoogleConfigured, createOAuthClient, createCalendarApi } = require('../../config/google');
 const { AppError } = require('../../utils/errors');
 const { withRetry } = require('../../utils/retry');
 const { decrypt } = require('../../utils/crypto');
 
 class CalendarError extends AppError {
   // kind: auth | not_found | conflict | rate_limit | transient | other
-  constructor(kind, message, { status = 502, code = 'CALENDAR_SYNC_FAILED', retryable = false, cause } = {}) {
+  constructor(
+    kind,
+    message,
+    { status = 502, code = 'CALENDAR_SYNC_FAILED', retryable = false, clearRefreshToken = false, cause } = {}
+  ) {
     super(status, code, message);
     this.name = 'CalendarError';
     this.kind = kind;
     this.retryable = retryable;
+    this.clearRefreshToken = clearRefreshToken;
     if (cause) this.cause = cause;
   }
 }
@@ -21,20 +26,56 @@ class CalendarError extends AppError {
 function toCalendarError(err) {
   const status = err?.code ?? err?.response?.status;
   const data = err?.response?.data;
-  const text = `${data?.error || ''} ${data?.error_description || ''} ${err?.message || ''}`;
+  const apiMessage = typeof data?.error === 'string'
+    ? data.error
+    : data?.error?.message || '';
+  const text = `${apiMessage} ${data?.error_description || ''} ${err?.message || ''}`;
   const reason = data?.error?.errors?.[0]?.reason || data?.error?.status || '';
-  if (/invalid_grant/i.test(text) || status === 401 || reason === 'insufficientPermissions' || /insufficient permission/i.test(text)) {
-    return new CalendarError('auth', 'Google Calendar access was revoked or expired. Please reconnect your calendar.', { status: 403, code: 'CALENDAR_REAUTH_REQUIRED', cause: err });
+  if (
+    /invalid_grant/i.test(text)
+    || status === 401
+    || reason === 'insufficientPermissions'
+    || reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT'
+    || /insufficient permission|insufficient authentication scopes/i.test(text)
+  ) {
+    return new CalendarError(
+      'auth',
+      'Google Calendar access was revoked or expired. Please reconnect your calendar.',
+      { status: 403, code: 'CALENDAR_REAUTH_REQUIRED', cause: err }
+    );
   }
-  if (status === 404 || status === 410) return new CalendarError('not_found', 'Calendar event not found', { status: 404, code: 'CALENDAR_EVENT_NOT_FOUND', cause: err });
-  if (status === 409) return new CalendarError('conflict', 'Calendar event already exists', { status: 409, code: 'CALENDAR_EVENT_EXISTS', cause: err });
+  if (reason === 'accessNotConfigured' || /calendar api has not been used|api is disabled/i.test(text)) {
+    return new CalendarError(
+      'other',
+      'Google Calendar API is not enabled for this Google Cloud project.',
+      { status: 502, code: 'CALENDAR_API_DISABLED', cause: err }
+    );
+  }
+  if (status === 404 || status === 410) {
+    return new CalendarError('not_found', 'Calendar event not found', { status: 404, code: 'CALENDAR_EVENT_NOT_FOUND', cause: err });
+  }
+  if (status === 409) {
+    return new CalendarError('conflict', 'Calendar event already exists', { status: 409, code: 'CALENDAR_EVENT_EXISTS', cause: err });
+  }
   if (status === 429 || ['rateLimitExceeded', 'userRateLimitExceeded', 'quotaExceeded'].includes(reason)) {
     return new CalendarError('rate_limit', 'Google Calendar rate limit reached, try again shortly.', { status: 503, retryable: true, cause: err });
   }
   if (status >= 500 || ['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN'].includes(err?.code)) {
     return new CalendarError('transient', 'Google Calendar is temporarily unavailable.', { status: 502, retryable: true, cause: err });
   }
+  if (status === 403 && reason === 'forbidden') {
+    return new CalendarError('other', 'Google Calendar denied permission to write to this calendar.', { status: 403, code: 'CALENDAR_FORBIDDEN', cause: err });
+  }
   return new CalendarError('other', 'Google Calendar request failed', { cause: err });
+}
+
+function safeDecrypt(ciphertext, label) {
+  try {
+    return decrypt(ciphertext);
+  } catch (err) {
+    logger.warn('Failed to decrypt stored Google Calendar credential', { label });
+    return null;
+  }
 }
 
 function buildConnectUrl({ state, loginHint }) {
@@ -90,19 +131,52 @@ function createCalendarClientFromAccessToken(accessToken) {
   return wrapCalendarApi(createCalendarApi(auth));
 }
 
+function hasUnexpiredStoredAccess(user) {
+  const storedAccess = user?.calendar?.encryptedAccessToken;
+  if (!storedAccess) return false;
+  const expiresAt = user.calendar?.accessTokenExpiresAt ? new Date(user.calendar.accessTokenExpiresAt).getTime() : 0;
+  return !expiresAt || expiresAt > Date.now();
+}
+
 // Returns a per-user client exposing only what the sync service needs (easy to mock in tests).
 async function createCalendarClient(user, accessToken = null) {
-  if (accessToken) return createCalendarClientFromAccessToken(accessToken);
-  const stored = user.calendar?.encryptedRefreshToken;
-  if (!stored) {
-    if (user.calendar?.connected) {
-      throw new CalendarError('auth', 'Google Calendar session expired. Please reconnect your calendar.', { status: 403, code: 'CALENDAR_REAUTH_REQUIRED' });
+  const storedRefresh = user.calendar?.encryptedRefreshToken;
+  let refreshDecryptFailed = false;
+  if (storedRefresh && isGoogleConfigured()) {
+    const refreshToken = safeDecrypt(storedRefresh, 'refresh_token');
+    if (refreshToken) {
+      const auth = createOAuthClient(env.GOOGLE_CALENDAR_REDIRECT_URI);
+      auth.setCredentials({ refresh_token: refreshToken });
+      return wrapCalendarApi(createCalendarApi(auth));
     }
-    throw new CalendarError('auth', 'Google Calendar is not connected.', { status: 403, code: 'CALENDAR_NOT_CONNECTED' });
+    refreshDecryptFailed = true;
   }
-  const auth = createOAuthClient(env.GOOGLE_CALENDAR_REDIRECT_URI);
-  auth.setCredentials({ refresh_token: decrypt(stored) });
-  return wrapCalendarApi(createCalendarApi(auth));
+
+  if (accessToken) return createCalendarClientFromAccessToken(accessToken);
+
+  if (refreshDecryptFailed) {
+    throw new CalendarError(
+      'auth',
+      'Saved Google Calendar credentials could not be read. Please reconnect your calendar.',
+      { status: 403, code: 'CALENDAR_REAUTH_REQUIRED', clearRefreshToken: true }
+    );
+  }
+
+  const storedAccess = user.calendar?.encryptedAccessToken;
+  if (storedAccess && hasUnexpiredStoredAccess(user)) {
+    const token = safeDecrypt(storedAccess, 'access_token');
+    if (token) return createCalendarClientFromAccessToken(token);
+    throw new CalendarError(
+      'auth',
+      'Saved Google Calendar credentials could not be read. Please reconnect your calendar.',
+      { status: 403, code: 'CALENDAR_REAUTH_REQUIRED' }
+    );
+  }
+
+  if (user.calendar?.connected) {
+    throw new CalendarError('auth', 'Google Calendar session expired. Please reconnect your calendar.', { status: 403, code: 'CALENDAR_REAUTH_REQUIRED' });
+  }
+  throw new CalendarError('auth', 'Google Calendar is not connected.', { status: 403, code: 'CALENDAR_NOT_CONNECTED' });
 }
 
 module.exports = {
@@ -112,6 +186,7 @@ module.exports = {
   exchangeCode,
   hasCalendarScope,
   deterministicEventId,
+  hasUnexpiredStoredAccess,
   createCalendarClient,
   createCalendarClientFromAccessToken,
 };

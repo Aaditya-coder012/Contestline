@@ -54,18 +54,18 @@ export default function AnalystPage() {
   const topicCount = analytics?.topics?.length || 35;
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight">AI Performance Analyst</h1>
-          <p className="text-muted">Analyze your multi-platform contest history, inspect {topicCount} DSA topics, and track a personalized prep roadmap.</p>
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">AI Performance Analyst</h1>
+          <p className="mt-1 text-sm text-muted sm:text-base">Analyze your multi-platform contest history, inspect {topicCount} DSA topics, and track a personalized prep roadmap.</p>
         </div>
-        <nav aria-label="Analyst sections" className="flex flex-wrap gap-2 text-xs font-semibold">
-          <a href="#overview" className="rounded border border-line bg-surface px-2.5 py-1 text-ink hover:border-pine">Overview</a>
-          <a href="#topics" className="rounded border border-line bg-surface px-2.5 py-1 text-ink hover:border-pine">Topics ({topicCount})</a>
-          <a href="#strengths-weaknesses" className="rounded border border-line bg-surface px-2.5 py-1 text-ink hover:border-pine">Strengths & Weaknesses</a>
-          <a href="#roadmap" className="rounded border border-line bg-surface px-2.5 py-1 text-ink hover:border-pine">AI Roadmap</a>
-          <a href="#mentor" className="rounded border border-line bg-surface px-2.5 py-1 text-ink hover:border-pine">AI Mentor</a>
+        <nav aria-label="Analyst sections" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 text-xs font-semibold sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+          <a href="#overview" className="shrink-0 whitespace-nowrap rounded border border-line bg-surface px-2.5 py-1.5 text-ink hover:border-pine sm:py-1">Overview</a>
+          <a href="#topics" className="shrink-0 whitespace-nowrap rounded border border-line bg-surface px-2.5 py-1.5 text-ink hover:border-pine sm:py-1">Topics ({topicCount})</a>
+          <a href="#strengths-weaknesses" className="shrink-0 whitespace-nowrap rounded border border-line bg-surface px-2.5 py-1.5 text-ink hover:border-pine sm:py-1">Strengths &amp; Weaknesses</a>
+          <a href="#roadmap" className="shrink-0 whitespace-nowrap rounded border border-line bg-surface px-2.5 py-1.5 text-ink hover:border-pine sm:py-1">AI Roadmap</a>
+          <a href="#mentor" className="shrink-0 whitespace-nowrap rounded border border-line bg-surface px-2.5 py-1.5 text-ink hover:border-pine sm:py-1">AI Mentor</a>
         </nav>
       </div>
 

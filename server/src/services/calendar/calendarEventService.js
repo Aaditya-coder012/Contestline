@@ -9,21 +9,24 @@ function buildEventBody(contest, { reminderMinutes = DEFAULT_REMINDER_MINUTES } 
   const platformName = getPlatform(contest.platform)?.name || contest.platform;
   const cancelled = contest.status === STORED_STATUS.CANCELLED;
   const start = new Date(contest.startTime);
-  const end = new Date(contest.endTime);
+  const rawEnd = new Date(contest.endTime);
+  const end = rawEnd > start ? rawEnd : new Date(start.getTime() + 60 * 60 * 1000);
+  const validUrl = typeof contest.url === 'string' && /^https?:\/\//i.test(contest.url.trim())
+    ? contest.url.trim()
+    : null;
   const description = [
     cancelled ? 'THIS CONTEST HAS BEEN CANCELLED.' : null,
     `Platform: ${platformName}`,
-    `Contest page: ${contest.url}`,
+    validUrl ? `Contest page: ${validUrl}` : null,
     `Starts: ${formatInTimeZone(start, 'UTC')}`,
     `Ends: ${formatInTimeZone(end, 'UTC')}`,
     '',
     'Added and kept up to date by Contestline.',
   ].filter((l) => l !== null).join('\n');
 
-  return {
+  const body = {
     summary: `${cancelled ? '[Cancelled] ' : ''}${platformName}: ${contest.title}`,
     description,
-    source: { title: `${platformName} contest page`, url: contest.url },
     start: { dateTime: start.toISOString(), timeZone: 'UTC' }, // exact instant; Google renders it in the viewer's zone
     end: { dateTime: end.toISOString(), timeZone: 'UTC' },
     status: 'confirmed', // 'confirmed' also restores an event we previously deleted
@@ -31,6 +34,10 @@ function buildEventBody(contest, { reminderMinutes = DEFAULT_REMINDER_MINUTES } 
     reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: reminderMinutes }] },
     extendedProperties: { private: { contestlineContestId: String(contest._id), contestline: '1' } },
   };
+  if (validUrl) {
+    body.source = { title: `${platformName} contest page`, url: validUrl };
+  }
+  return body;
 }
 
 module.exports = { buildEventBody, DEFAULT_REMINDER_MINUTES };

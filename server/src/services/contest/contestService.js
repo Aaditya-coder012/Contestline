@@ -4,6 +4,7 @@ const memoryStore = require('../fallback/memoryStore');
 const Contest = require('../../models/Contest');
 const CalendarEvent = require('../../models/CalendarEvent');
 const JobState = require('../../models/JobState');
+const PerformanceSnapshot = require('../../models/PerformanceSnapshot');
 const { STORED_STATUS, deriveStatus } = require('../../constants/contestStatus');
 const { PLATFORM_IDS, getPlatform } = require('../../constants/platforms');
 const { notFound } = require('../../utils/errors');
@@ -118,8 +119,242 @@ function emptyForecast(now = new Date()) {
   };
 }
 
+const MONTHLY_GOAL = 4;
+
+const ACHIEVEMENT_TIERS = [
+  { min: 6, label: 'Contest Warrior' },
+  { min: 4, label: 'Dedicated' },
+  { min: 2, label: 'Consistent' },
+  { min: 1, label: 'First Step' },
+];
+
+const SHORT_PLAT_NAMES = {
+  codeforces: 'Codeforces',
+  leetcode: 'LeetCode',
+  codechef: 'CodeChef',
+  atcoder: 'AtCoder',
+  manual: 'Manual',
+};
+
+function achievementTierFor(count) {
+  for (const tier of ACHIEVEMENT_TIERS) {
+    if (count >= tier.min) return tier.label;
+  }
+  return 'Warming up';
+}
+
+function nextAchievementTarget(count) {
+  const ascending = [...ACHIEVEMENT_TIERS].reverse();
+  for (const tier of ascending) {
+    if (count < tier.min) {
+      return { nextTierLabel: tier.label, nextTierGoal: tier.min, contestsToNextTier: tier.min - count };
+    }
+  }
+  return { nextTierLabel: null, nextTierGoal: MONTHLY_GOAL, contestsToNextTier: 0 };
+}
+
+function summarizeMonthlyAchievement(contestEntries = [], now = new Date(), { isSimulated = false, hasSnapshot = false } = {}) {
+  const shortMonthFmt = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+  const fullMonthFmt = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const curYear = now.getUTCFullYear();
+  const curMonth = now.getUTCMonth();
+
+  const buckets = Array.from({ length: 4 }, (_, idx) => {
+    const offset = idx - 3; // -3, -2, -1, 0 (current month last)
+    const d = new Date(Date.UTC(curYear, curMonth + offset, 1));
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    return {
+      key,
+      label: shortMonthFmt.format(d),
+      range: fullMonthFmt.format(d),
+      codeforces: 0,
+      leetcode: 0,
+      codechef: 0,
+      atcoder: 0,
+      manual: 0,
+      total: 0,
+      solvedProblems: 0,
+      ratingDelta: null,
+    };
+  });
+  const byKey = new Map(buckets.map((b) => [b.key, b]));
+  const currentMonthKey = buckets[3].key;
+  const allMonthCounts = new Map();
+  const platformCounts = new Map();
+  const seen = new Set();
+
+  let totalContests = 0;
+  let solvedSum = 0;
+  let solvedEntries = 0;
+  let bestRank = null;
+  let totalRatedContests = 0;
+  let positiveRounds = 0;
+  let monthRatingDelta = null;
+  let latestRated = null;
+
+  for (const entry of Array.isArray(contestEntries) ? contestEntries : []) {
+    if (!entry?.date) continue;
+    const d = entry.date instanceof Date ? entry.date : new Date(entry.date);
+    if (Number.isNaN(d.getTime())) continue;
+    const dedupeKey = `${entry.platform || 'manual'}:${entry.externalId || entry.name || d.toISOString()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    totalContests += 1;
+
+    const platRaw = String(entry.platform || 'manual').toLowerCase();
+    const plat = Object.prototype.hasOwnProperty.call(SHORT_PLAT_NAMES, platRaw) ? platRaw : 'manual';
+    platformCounts.set(plat, (platformCounts.get(plat) || 0) + 1);
+
+    const mKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const existingMonth = allMonthCounts.get(mKey) || { count: 0, date: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)) };
+    existingMonth.count += 1;
+    allMonthCounts.set(mKey, existingMonth);
+
+    const solvedNum = typeof entry.problemsSolved === 'number' && Number.isFinite(entry.problemsSolved) && entry.problemsSolved >= 0
+      ? entry.problemsSolved
+      : null;
+    if (solvedNum !== null) {
+      solvedSum += solvedNum;
+      solvedEntries += 1;
+    }
+
+    const rankNum = typeof entry.rank === 'number' && Number.isFinite(entry.rank) && entry.rank > 0 ? Math.round(entry.rank) : null;
+    if (rankNum !== null && (bestRank === null || rankNum < bestRank)) {
+      bestRank = rankNum;
+    }
+
+    const hasRatingChange = typeof entry.ratingChange === 'number' && Number.isFinite(entry.ratingChange);
+    const hasNewRating = typeof entry.newRating === 'number' && Number.isFinite(entry.newRating);
+    if (hasRatingChange || hasNewRating) {
+      totalRatedContests += 1;
+      if (hasRatingChange && entry.ratingChange > 0) positiveRounds += 1;
+      if (hasNewRating) {
+        if (!latestRated || d.getTime() > latestRated.ts) {
+          latestRated = {
+            ts: d.getTime(),
+            platform: plat,
+            label: SHORT_PLAT_NAMES[plat] || plat,
+            rating: Math.round(entry.newRating),
+            change: hasRatingChange ? Math.round(entry.ratingChange) : null,
+            date: d.toISOString(),
+          };
+        }
+      }
+      if (hasRatingChange && mKey === currentMonthKey) {
+        monthRatingDelta = (monthRatingDelta ?? 0) + Math.round(entry.ratingChange);
+      }
+    }
+
+    const bucket = byKey.get(mKey);
+    if (!bucket) continue;
+    bucket[plat] += 1;
+    bucket.total += 1;
+    if (solvedNum !== null) bucket.solvedProblems += solvedNum;
+    if (hasRatingChange) bucket.ratingDelta = (bucket.ratingDelta ?? 0) + Math.round(entry.ratingChange);
+  }
+
+  // Consecutive active months ending at current month (or last month if current month has 0 yet).
+  let activeStreakMonths = 0;
+  let offset = (allMonthCounts.get(currentMonthKey)?.count || 0) > 0 ? 0 : -1;
+  for (let i = 0; i < 60; i += 1) {
+    const checkDate = new Date(Date.UTC(curYear, curMonth + offset, 1));
+    const checkKey = `${checkDate.getUTCFullYear()}-${String(checkDate.getUTCMonth() + 1).padStart(2, '0')}`;
+    if ((allMonthCounts.get(checkKey)?.count || 0) > 0) {
+      activeStreakMonths += 1;
+      offset -= 1;
+    } else {
+      break;
+    }
+  }
+
+  let bestMonth = null;
+  for (const [mKey, info] of allMonthCounts.entries()) {
+    if (!bestMonth || info.count > bestMonth.total || (info.count === bestMonth.total && mKey > bestMonth.mKey)) {
+      bestMonth = {
+        mKey,
+        label: shortMonthFmt.format(info.date),
+        range: fullMonthFmt.format(info.date),
+        total: info.count,
+      };
+    }
+  }
+
+  const platformTotals = [...platformCounts.entries()]
+    .map(([platform, count]) => ({
+      platform,
+      label: SHORT_PLAT_NAMES[platform] || platform,
+      count,
+    }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  const thisMonthContests = buckets[3].total;
+  const lastMonthContests = buckets[2].total;
+  const nextTarget = nextAchievementTarget(thisMonthContests);
+
+  return {
+    hasData: Boolean(hasSnapshot && totalContests > 0),
+    isSimulated: Boolean(isSimulated),
+    thisMonthContests,
+    lastMonthContests,
+    totalContests,
+    monthlyGoal: MONTHLY_GOAL,
+    tier: achievementTierFor(thisMonthContests),
+    ...nextTarget,
+    activeStreakMonths,
+    bestMonth: bestMonth ? { label: bestMonth.label, range: bestMonth.range, total: bestMonth.total } : null,
+    platformTotals,
+    currentMonthLabel: buckets[3].range,
+    performance: {
+      avgProblemsSolved: solvedEntries > 0 ? Math.round((solvedSum / solvedEntries) * 10) / 10 : null,
+      totalProblemsSolved: solvedEntries > 0 ? solvedSum : null,
+      bestRank,
+      totalRatedContests,
+      positiveRounds,
+      monthRatingDelta,
+      latestRating: latestRated
+        ? {
+            platform: latestRated.platform,
+            label: latestRated.label,
+            rating: latestRated.rating,
+            change: latestRated.change,
+            date: latestRated.date,
+          }
+        : null,
+    },
+    monthly: buckets.map(({ key: _k, ...rest }) => rest),
+  };
+}
+
 function emptySummary(now = new Date()) {
-  return { upcoming: 0, live: 0, active: 0, syncedUpcoming: 0, thisWeek: 0, nextContest: null, forecast: emptyForecast(now) };
+  return {
+    upcoming: 0,
+    live: 0,
+    active: 0,
+    syncedUpcoming: 0,
+    thisWeek: 0,
+    nextContest: null,
+    forecast: emptyForecast(now),
+    monthlyAchievement: summarizeMonthlyAchievement([], now, { hasSnapshot: false, isSimulated: false }),
+  };
+}
+
+async function getMonthlyAchievementForUser(userId, now = new Date()) {
+  if (!userId) return summarizeMonthlyAchievement([], now, { hasSnapshot: false, isSimulated: false });
+  if (!isDatabaseConnected()) {
+    const snap = memoryStore.getPerformanceSnapshot(userId);
+    return summarizeMonthlyAchievement(snap?.contests || [], now, {
+      hasSnapshot: Boolean(snap),
+      isSimulated: Boolean(snap?.isSimulated),
+    });
+  }
+  const snap = await PerformanceSnapshot.findOne({ userId })
+    .select('contests.platform contests.externalId contests.name contests.date contests.rank contests.newRating contests.ratingChange contests.problemsSolved isSimulated')
+    .lean()
+    .catch(() => null);
+  return summarizeMonthlyAchievement(snap?.contests || [], now, {
+    hasSnapshot: Boolean(snap),
+    isSimulated: Boolean(snap?.isSimulated),
+  });
 }
 
 function summarizeActiveRows(rows, syncMap, now) {
@@ -179,7 +414,11 @@ function summarizeActiveRows(rows, syncMap, now) {
 
 async function getContestSummary(user = null, now = new Date()) {
   const platforms = resolvePlatforms('followed', user);
-  if (platforms && platforms.length === 0) return emptySummary(now);
+  const monthlyPromise = getMonthlyAchievementForUser(user?._id, now);
+  if (platforms && platforms.length === 0) {
+    const monthlyAchievement = await monthlyPromise;
+    return { ...emptySummary(now), monthlyAchievement };
+  }
 
   let activeRows;
   if (!isDatabaseConnected()) {
@@ -196,8 +435,11 @@ async function getContestSummary(user = null, now = new Date()) {
       .lean();
   }
 
-  const syncMap = await syncStatesFor(user?._id, activeRows.map((r) => r._id));
-  return summarizeActiveRows(activeRows, syncMap, now);
+  const [syncMap, monthlyAchievement] = await Promise.all([
+    syncStatesFor(user?._id, activeRows.map((r) => r._id)),
+    monthlyPromise,
+  ]);
+  return { ...summarizeActiveRows(activeRows, syncMap, now), monthlyAchievement };
 }
 
 let inflightRefresh = null;
@@ -287,6 +529,7 @@ module.exports = {
   findRawContestsForPlatforms,
   serializeContest,
   summarizeActiveRows,
+  summarizeMonthlyAchievement,
   inferContestDifficulty,
   buildFilter,
   resolvePlatforms,

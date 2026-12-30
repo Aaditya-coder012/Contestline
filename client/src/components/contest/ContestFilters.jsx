@@ -51,7 +51,7 @@ export default function ContestFilters({ filters, onChange }) {
       : selectedIds.map((id) => PLATFORMS.find((p) => p.id === id)?.name || id).join(', ');
 
   return (
-    <section aria-label="Filters" className="space-y-3.5 rounded-lg border border-line bg-surface p-4 shadow-card">
+    <section aria-label="Filters" className="space-y-3.5 rounded-lg border border-line bg-surface p-3.5 shadow-card sm:p-4">
       {/* Row 1: Search bar + Sort */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <ContestSearch value={filters.q} onChange={(q) => set({ q })} />
@@ -74,7 +74,7 @@ export default function ContestFilters({ filters, onChange }) {
           type="button"
           aria-pressed={filters.platform === 'followed'}
           onClick={() => set({ platform: 'followed' })}
-          className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors ${
+          className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-2 text-xs font-semibold transition-colors sm:py-1.5 sm:text-sm ${
             filters.platform === 'followed'
               ? 'border-pine bg-pine text-white'
               : 'border-line bg-paper/40 text-ink hover:border-ink/40'
@@ -86,7 +86,7 @@ export default function ContestFilters({ filters, onChange }) {
           type="button"
           aria-pressed={filters.platform === 'all'}
           onClick={() => set({ platform: 'all' })}
-          className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors ${
+          className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-2 text-xs font-semibold transition-colors sm:py-1.5 sm:text-sm ${
             filters.platform === 'all'
               ? 'border-pine bg-pine text-white'
               : 'border-line bg-paper/40 text-ink hover:border-ink/40'
@@ -103,7 +103,7 @@ export default function ContestFilters({ filters, onChange }) {
               type="button"
               aria-pressed={active}
               onClick={() => togglePlatform(p.id)}
-              className={`inline-flex whitespace-nowrap shrink-0 items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors ${
+              className={`inline-flex whitespace-nowrap shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-xs font-semibold transition-colors sm:py-1.5 sm:text-sm ${
                 active
                   ? 'border-pine bg-pine-soft text-pine-dark'
                   : 'border-line bg-surface text-ink hover:border-ink/40'
@@ -122,21 +122,21 @@ export default function ContestFilters({ filters, onChange }) {
       </div>
 
       {/* Row 3: Status, Day picker, Quick day toggles */}
-      <div className="flex flex-col gap-3 border-t border-line pt-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div>
-            <label htmlFor="status-filter" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">Status</label>
+      <div className="flex flex-col gap-3 border-t border-line pt-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(10rem,12rem)_1fr] sm:items-end">
+          <div className="min-w-0">
+            <label htmlFor="status-filter" className="mb-1 block text-xs font-semibold text-muted">Status</label>
             <select
               id="status-filter"
               value={filters.status}
               onChange={(e) => onStatusChange(e.target.value)}
-              className="w-full rounded-md border border-line bg-paper/50 px-3 py-2 text-sm text-ink sm:w-48"
+              className="w-full rounded-md border border-line bg-paper/50 px-3 py-2 text-sm text-ink"
             >
               {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </div>
-          <div>
-            <label htmlFor="date-filter" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">
+          <div className="min-w-0">
+            <label htmlFor="date-filter" className="mb-1 block text-xs font-semibold text-muted">
               Day ({formatTimeZoneName(tz)})
             </label>
             <div className="flex flex-wrap items-center gap-2">
@@ -145,9 +145,9 @@ export default function ContestFilters({ filters, onChange }) {
                 type="date"
                 value={filters.date}
                 onChange={(e) => set({ date: e.target.value })}
-                className="rounded-md border border-line bg-paper/50 px-3 py-2 text-sm text-ink"
+                className="min-w-[10rem] flex-1 rounded-md border border-line bg-paper/50 px-3 py-2 text-sm text-ink sm:flex-none"
               />
-              <div className="inline-flex rounded-md border border-line bg-paper/40 p-0.5" role="group" aria-label="Quick date">
+              <div className="inline-flex shrink-0 rounded-md border border-line bg-paper/40 p-0.5" role="group" aria-label="Quick date">
                 <button
                   type="button"
                   aria-pressed={filters.date === today}
@@ -183,7 +183,7 @@ export default function ContestFilters({ filters, onChange }) {
         </div>
 
         {hasActiveFilters && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted sm:justify-end">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted lg:justify-end">
             <span className="max-w-xs truncate" title={activePlatformLabel}>
               {activePlatformLabel}
               {filters.q ? ` · “${filters.q}”` : ''}

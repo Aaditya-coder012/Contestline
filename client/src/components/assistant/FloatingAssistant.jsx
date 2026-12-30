@@ -173,12 +173,12 @@ export default function FloatingAssistant() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2">
+    <div className="fixed bottom-3 right-3 z-40 flex flex-col items-end gap-2 sm:bottom-4 sm:right-4">
       {open && (
         <section
           aria-label="Contestline AI Assistant"
           className={`flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-card transition-all duration-200 ${
-            minimized ? 'w-72' : 'h-[min(540px,calc(100vh-6rem))] w-[calc(100vw-2rem)] sm:w-[390px]'
+            minimized ? 'w-[min(18rem,calc(100vw-1.5rem))]' : 'h-[min(540px,calc(100dvh-5.5rem))] w-[calc(100vw-1.5rem)] sm:w-[390px]'
           }`}
         >
           {/* Header */}

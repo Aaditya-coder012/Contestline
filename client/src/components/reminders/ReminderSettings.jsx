@@ -175,7 +175,7 @@ export default function ReminderSettings() {
             {trackedList.map((entry) => (
               <li key={entry.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <Link to={`/contests/${entry.id}`} className="font-semibold text-ink hover:underline">
+                  <Link to={`/contests/${entry.id}`} className="break-words font-semibold text-ink hover:underline">
                     {entry.title}
                   </Link>
                   <p className="text-xs text-muted tabular">

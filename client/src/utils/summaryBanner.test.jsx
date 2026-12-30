@@ -56,4 +56,38 @@ describe('ContestSummaryBanner', () => {
     expect(screen.getByText('No upcoming contests')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sync' })).toHaveAttribute('href', '/settings');
   });
+
+  test('renders monthly attendance and achievement summary strip when contest history is available', () => {
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <ContestSummaryBanner
+          summary={{
+            upcoming: 2,
+            live: 0,
+            active: 2,
+            syncedUpcoming: 1,
+            thisWeek: 1,
+            nextContest: null,
+            monthlyAchievement: {
+              hasData: true,
+              totalContests: 18,
+              thisMonthContests: 4,
+              monthlyGoal: 4,
+              tier: 'Dedicated',
+              activeStreakMonths: 3,
+              performance: { monthRatingDelta: 34 },
+            },
+          }}
+          loading={false}
+          calendarConnected
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/attended all-time/i)).toBeInTheDocument();
+    expect(screen.getByText('Dedicated')).toBeInTheDocument();
+    expect(screen.getByText('3 mo streak')).toBeInTheDocument();
+    expect(screen.getByText('+34 rating this month')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View performance' })).toHaveAttribute('href', '/analyst');
+  });
 });

@@ -119,7 +119,7 @@ export default function ContestPrepModal({ open, onClose, contests = [], initial
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-2.5 backdrop-blur-[1px] sm:p-4"
       onMouseDown={onClose}
     >
       <div
@@ -129,7 +129,7 @@ export default function ContestPrepModal({ open, onClose, contests = [], initial
         aria-modal="true"
         aria-label="AI Contest Preparation Assistant"
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card"
+        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card sm:max-h-[88vh]"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
@@ -221,7 +221,7 @@ export default function ContestPrepModal({ open, onClose, contests = [], initial
                   <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">
                     Available prep time
                   </span>
-                  <div className="inline-flex w-full rounded-md border border-line bg-paper/40 p-0.5" role="group" aria-label="Available prep time">
+                  <div className="grid w-full grid-cols-2 gap-0.5 rounded-md border border-line bg-paper/40 p-0.5 sm:inline-flex" role="group" aria-label="Available prep time">
                     {TIME_OPTIONS.map((opt) => (
                       <button
                         key={opt.id}
@@ -394,15 +394,15 @@ export default function ContestPrepModal({ open, onClose, contests = [], initial
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
-          <span className="text-xs text-muted">
+        <div className="flex flex-col-reverse gap-2.5 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-5">
+          <span className="text-center text-xs text-muted sm:text-left">
             {result?.isFallback
               ? 'Built with local study planner from contest tier & tags'
               : result?.modelUsed
                 ? `Generated with ${result.modelUsed}`
                 : 'Tailored using contest difficulty & tags'}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={onClose}>
               Close
             </Button>

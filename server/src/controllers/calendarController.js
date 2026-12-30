@@ -23,17 +23,25 @@ exports.connect = async (req, res, next) => {
 };
 
 async function verifyCalendarAccessTokenScope(accessToken) {
+  const defaultExpiry = new Date(Date.now() + 55 * 60 * 1000);
   try {
     const res = await fetch(`https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(accessToken)}`, {
       signal: AbortSignal.timeout(4000),
     });
-    if (res.status === 400 || res.status === 401 || res.status === 403) return false;
-    if (!res.ok) return true; // do not block on transient Google 5xx outage
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      return { ok: false, expiresAt: null, reason: 'invalid_token' };
+    }
+    if (!res.ok) return { ok: true, expiresAt: defaultExpiry, reason: null }; // do not block on transient Google 5xx outage
     const info = await res.json();
     const scopes = String(info?.scope || '').split(/\s+/);
-    return scopes.some((s) => s === 'https://www.googleapis.com/auth/calendar.events' || s === 'https://www.googleapis.com/auth/calendar');
+    const ok = scopes.some((s) => s === 'https://www.googleapis.com/auth/calendar.events' || s === 'https://www.googleapis.com/auth/calendar');
+    const expiresInSec = Number(info?.expires_in);
+    const expiresAt = Number.isFinite(expiresInSec) && expiresInSec > 0
+      ? new Date(Date.now() + Math.max(60, expiresInSec - 60) * 1000)
+      : defaultExpiry;
+    return { ok, expiresAt, reason: ok ? null : 'missing_scope' };
   } catch {
-    return true;
+    return { ok: true, expiresAt: defaultExpiry, reason: null };
   }
 }
 
@@ -42,11 +50,25 @@ exports.markConnected = async (req, res, next) => {
     if (!req.googleAccessToken) {
       throw new AppError(400, 'CALENDAR_TOKEN_MISSING', 'Google Calendar permission is required.');
     }
-    const hasScope = await verifyCalendarAccessTokenScope(req.googleAccessToken);
+    const { ok: hasScope, expiresAt, reason } = await verifyCalendarAccessTokenScope(req.googleAccessToken);
     if (!hasScope) {
+      if (reason === 'invalid_token') {
+        throw new AppError(403, 'CALENDAR_SCOPE_MISSING', 'Google rejected the Calendar access token. Please allow calendar access and try connecting again.');
+      }
       throw new AppError(403, 'CALENDAR_SCOPE_MISSING', 'Google Calendar permission was not granted. Please allow calendar access on the Google consent screen.');
     }
-    const updated = await userService.saveCalendarConnection(req.user._id, { scopes: CALENDAR_SCOPES });
+    const updated = await userService.saveCalendarConnection(req.user._id, {
+      accessToken: req.googleAccessToken,
+      accessTokenExpiresAt: expiresAt,
+      scopes: CALENDAR_SCOPES,
+    });
+    return sendSuccess(res, { user: userService.toPublicUser(updated) });
+  } catch (err) { next(err); }
+};
+
+exports.disconnect = async (req, res, next) => {
+  try {
+    const updated = await userService.disconnectCalendar(req.user._id);
     return sendSuccess(res, { user: userService.toPublicUser(updated) });
   } catch (err) { next(err); }
 };
@@ -95,13 +117,17 @@ exports.autoSync = async (req, res, next) => {
   try {
     const user = await userService.getByIdWithCalendarToken(req.user._id);
     if (!user.autoSync) {
-      return sendSuccess(res, { attempted: 0, created: 0, updated: 0, restored: 0, unchanged: 0, failed: 0 });
+      return sendSuccess(res, { attempted: 0, created: 0, updated: 0, restored: 0, unchanged: 0, failed: 0, lastError: null, errorCode: null });
+    }
+    if (!req.googleAccessToken && !user.calendar?.connected) {
+      throw new AppError(403, 'CALENDAR_NOT_CONNECTED', 'Connect Google Calendar first.');
     }
     const contests = await contestService.findRawContestsForPlatforms(user.followedPlatforms, new Date(), 20);
-    const stats = { attempted: contests.length, created: 0, updated: 0, restored: 0, unchanged: 0, failed: 0 };
+    const stats = { attempted: contests.length, created: 0, updated: 0, restored: 0, unchanged: 0, failed: 0, lastError: null, errorCode: null };
     const queue = [...contests];
+    let fatalError = null;
     const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
-      while (queue.length) {
+      while (queue.length && !fatalError) {
         const contest = queue.shift();
         try {
           const { action } = await calendarSync.syncContestForUser({
@@ -115,13 +141,19 @@ exports.autoSync = async (req, res, next) => {
           else stats.unchanged++;
         } catch (err) {
           if (err.code === 'CALENDAR_NOT_CONNECTED' || err.code === 'CALENDAR_REAUTH_REQUIRED') {
-            throw err;
+            fatalError = fatalError || err;
+            return;
           }
           stats.failed++;
+          if (!stats.lastError) {
+            stats.lastError = String(err.message || 'Could not sync one or more contests.').slice(0, 200);
+            stats.errorCode = err.code || 'CALENDAR_SYNC_FAILED';
+          }
         }
       }
     });
     await Promise.all(workers);
+    if (fatalError) throw fatalError;
     return sendSuccess(res, stats);
   } catch (err) { next(err); }
 };

@@ -56,12 +56,23 @@ export default function SettingsPage() {
       if (autoSync && updatedUser?.calendar?.connected) {
         const res = await triggerAutoSync();
         const synced = (res.created || 0) + (res.restored || 0) + (res.updated || 0);
-        setFeedback({
-          ok: true,
-          text: synced > 0
-            ? `Settings saved. Synced ${synced} upcoming contest${synced === 1 ? '' : 's'} to Google Calendar.`
-            : 'Settings saved. All upcoming contests on your followed platforms are up to date.',
-        });
+        const failed = res.failed || 0;
+        if (failed > 0) {
+          const detail = res.lastError ? ` (${res.lastError})` : '';
+          setFeedback({
+            ok: false,
+            text: synced > 0
+              ? `Settings saved. Synced ${synced} contest${synced === 1 ? '' : 's'}, but ${failed} failed${detail}`
+              : `Settings saved, but ${failed} contest${failed === 1 ? '' : 's'} failed to sync${detail}`,
+          });
+        } else {
+          setFeedback({
+            ok: true,
+            text: synced > 0
+              ? `Settings saved. Synced ${synced} upcoming contest${synced === 1 ? '' : 's'} to Google Calendar.`
+              : 'Settings saved. All upcoming contests on your followed platforms are up to date.',
+          });
+        }
       } else if (autoSync && !updatedUser?.calendar?.connected) {
         setFeedback({
           ok: true,
@@ -75,7 +86,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-3xl font-extrabold tracking-tight">Settings</h1>
+      <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Settings</h1>
       {notice && <p role="status" className={`rounded-md px-4 py-3 text-sm ${notice[0] === 'ok' ? 'bg-pine-soft text-pine-dark' : 'bg-amber-soft text-amber'}`}>{notice[1]}</p>}
 
       <section className="space-y-3" aria-labelledby="s-platforms">

@@ -4,6 +4,8 @@ const memoryStore = require('../fallback/memoryStore');
 const { notFound, AppError } = require('../../utils/errors');
 const { encrypt } = require('../../utils/crypto');
 
+const env = require('../../config/env');
+
 const toPublicUser = (u) => ({
   id: String(u._id),
   name: u.name,
@@ -16,7 +18,13 @@ const toPublicUser = (u) => ({
     leetcode: u.handles?.leetcode || '',
     codechef: u.handles?.codechef || '',
   },
-  calendar: { connected: Boolean(u.calendar?.connected), reauthRequired: Boolean(u.calendar?.reauthRequired) },
+  calendar: {
+    connected: Boolean(u.calendar?.connected),
+    reauthRequired: Boolean(u.calendar?.reauthRequired),
+    persistent: Boolean(u.calendar?.hasRefreshToken || u.calendar?.encryptedRefreshToken),
+    tokenExpiresAt: u.calendar?.accessTokenExpiresAt ? new Date(u.calendar.accessTokenExpiresAt).toISOString() : null,
+    oauthRedirectConfigured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+  },
 });
 
 async function findByIdOrNull(id) {
@@ -32,7 +40,7 @@ async function getById(id) {
 
 const getByIdWithCalendarToken = (id) => {
   if (!isDatabaseConnected()) return Promise.resolve(memoryStore.getUserById(id));
-  return User.findById(id).select('+calendar.encryptedRefreshToken');
+  return User.findById(id).select('+calendar.encryptedRefreshToken +calendar.encryptedAccessToken');
 };
 
 async function findOrCreateFirebaseUser(profile) {
@@ -71,15 +79,55 @@ async function updatePreferences(userId, { platforms, autoSync }) {
   return user;
 }
 
-async function saveCalendarConnection(userId, { refreshToken, scopes }) {
+async function saveCalendarConnection(userId, { refreshToken, accessToken, accessTokenExpiresAt, scopes }) {
   if (!isDatabaseConnected()) {
-    const user = memoryStore.saveCalendarConnection(userId, { scopes });
+    const user = memoryStore.saveCalendarConnection(userId, { refreshToken, accessToken, accessTokenExpiresAt, scopes });
     if (!user) throw notFound('User not found');
     return user;
   }
-  const $set = { 'calendar.connected': true, 'calendar.reauthRequired': false, 'calendar.connectedAt': new Date(), 'calendar.scopes': scopes };
-  if (refreshToken) $set['calendar.encryptedRefreshToken'] = encrypt(refreshToken);
+  const $set = {
+    'calendar.connected': true,
+    'calendar.reauthRequired': false,
+    'calendar.connectedAt': new Date(),
+    'calendar.scopes': scopes,
+  };
+  if (refreshToken) {
+    $set['calendar.encryptedRefreshToken'] = encrypt(refreshToken);
+    $set['calendar.hasRefreshToken'] = true;
+  }
+  if (accessToken) {
+    $set['calendar.encryptedAccessToken'] = encrypt(accessToken);
+    $set['calendar.accessTokenExpiresAt'] = accessTokenExpiresAt || new Date(Date.now() + 55 * 60 * 1000);
+  }
   return User.findByIdAndUpdate(userId, { $set }, { new: true });
+}
+
+async function disconnectCalendar(userId) {
+  if (!isDatabaseConnected()) {
+    const user = memoryStore.disconnectCalendar(userId);
+    if (!user) throw notFound('User not found');
+    return user;
+  }
+  const user = await User.findByIdAndUpdate(
+    userId,
+    {
+      $set: {
+        'calendar.connected': false,
+        'calendar.reauthRequired': false,
+        'calendar.hasRefreshToken': false,
+        'calendar.scopes': [],
+        'calendar.connectedAt': null,
+        'calendar.accessTokenExpiresAt': null,
+      },
+      $unset: {
+        'calendar.encryptedRefreshToken': '',
+        'calendar.encryptedAccessToken': '',
+      },
+    },
+    { new: true }
+  );
+  if (!user) throw notFound('User not found');
+  return user;
 }
 
 async function updateHandles(userId, handles) {
@@ -106,4 +154,5 @@ module.exports = {
   updatePreferences,
   updateHandles,
   saveCalendarConnection,
+  disconnectCalendar,
 };

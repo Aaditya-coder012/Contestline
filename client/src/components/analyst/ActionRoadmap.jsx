@@ -49,7 +49,7 @@ export default function ActionRoadmap({
     <section id="roadmap" className="space-y-5" aria-labelledby="roadmap-heading">
       {/* Verified Recommended Practice Problems */}
       {recommendedProblems.length > 0 && (
-        <div className="rounded-lg border border-line bg-surface p-5 shadow-card">
+        <div className="rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <h3 className="text-lg font-extrabold tracking-tight">Verified Recommended Problems</h3>
@@ -63,15 +63,15 @@ export default function ActionRoadmap({
             {recommendedProblems.map((p) => (
               <div
                 key={`${p.platform}-${p.name}-${p.url}`}
-                className="flex flex-col justify-between rounded-md border border-line bg-paper/40 p-3.5"
+                className="flex min-w-0 flex-col justify-between rounded-md border border-line bg-paper/40 p-3.5"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
                     <a
                       href={safeHref(p.url)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold text-pine-dark hover:underline"
+                      className="break-words font-bold text-pine-dark hover:underline"
                     >
                       {p.name}
                     </a>
@@ -103,7 +103,7 @@ export default function ActionRoadmap({
       )}
 
       {/* Study Roadmap Card */}
-      <div className="rounded-lg border border-line bg-surface p-5 shadow-card">
+      <div className="rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -222,7 +222,7 @@ export default function ActionRoadmap({
                     {completedCount} of {plan.length} tasks completed in this phase
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-1.5">
                   {[
                     ['7Days', '7-Day Sprint'],
                     ['14Days', '14-Day Build'],
@@ -232,7 +232,7 @@ export default function ActionRoadmap({
                       key={key}
                       type="button"
                       onClick={() => setActiveTab(key)}
-                      className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-semibold ${
+                      className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold sm:py-1 ${
                         activeTab === key ? 'bg-pine text-white' : 'bg-paper text-muted hover:text-ink'
                       }`}
                     >
@@ -253,8 +253,8 @@ export default function ActionRoadmap({
                         checked ? 'border-pine/40 bg-pine-soft/30' : 'border-line bg-paper/30'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <label className="flex cursor-pointer items-center gap-2 text-xs font-bold uppercase tracking-wide text-pine-dark">
+                      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                        <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-pine-dark">
                           <input
                             type="checkbox"
                             checked={checked}

@@ -117,7 +117,7 @@ export default function TopicHeatmap({ topics = [] }) {
         </div>
       ) : viewMode === 'table' ? (
         <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-card">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full min-w-[640px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-line bg-paper/60 text-[11px] uppercase tracking-wide text-muted">
                 <th className="px-4 py-2.5 font-semibold">Topic</th>
@@ -200,7 +200,7 @@ export default function TopicHeatmap({ topics = [] }) {
             return (
               <div key={category} className="space-y-2">
                 <h3 className="text-xs font-bold uppercase tracking-wide text-muted">{category}</h3>
-                <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                   {items.map((t) => {
                     const isSelected = active?.topic === t.topic;
                     const style = CLASS_STYLES[t.classification] || CLASS_STYLES['Insufficient Data'];
@@ -239,16 +239,16 @@ export default function TopicHeatmap({ topics = [] }) {
       )}
 
       {active && (
-        <div className="rounded-lg border border-line bg-surface p-5 shadow-card" aria-live="polite">
+        <div className="rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5" aria-live="polite">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-lg font-bold">{active.topic}</h3>
               <p className="text-sm text-muted">
                 {active.category || 'Topic'} · Classification: <strong className="text-ink">{active.classification}</strong> · Priority:{' '}
                 <strong className="text-ink">{active.priority || '—'}</strong> · Confidence: <strong className="text-ink">{active.confidence}</strong>
               </p>
             </div>
-            <div className="text-right text-sm tabular">
+            <div className="text-left text-sm tabular sm:text-right">
               <p className="font-bold">
                 {active.successRate !== null ? `${active.successRate}% success rate` : 'No attempt-level rate available'}
               </p>
@@ -259,7 +259,7 @@ export default function TopicHeatmap({ topics = [] }) {
             </div>
           </div>
 
-          <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 border-t border-line pt-4 sm:grid-cols-3">
             <div>
               <p className="text-xs font-semibold text-muted">Difficulty Breakdown</p>
               <p className="mt-1 text-sm tabular">

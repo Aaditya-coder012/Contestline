@@ -14,7 +14,9 @@ const auth = getAuth(app);
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 
 // Access token is kept strictly in memory (never localStorage or sessionStorage).
+const CALENDAR_TOKEN_TTL_MS = 50 * 60 * 1000;
 let cachedCalendarToken = null;
+let cachedCalendarTokenExpiresAt = 0;
 
 function buildProvider({ includeCalendarScope = false, prompt = 'select_account', loginHint = null } = {}) {
   const provider = new GoogleAuthProvider();
@@ -47,6 +49,7 @@ export async function connectGoogleCalendar() {
     throw new Error('Could not obtain Google Calendar permission. Please try again.');
   }
   cachedCalendarToken = accessToken;
+  cachedCalendarTokenExpiresAt = Date.now() + CALENDAR_TOKEN_TTL_MS;
   return { user: result.user, accessToken: cachedCalendarToken };
 }
 
@@ -56,21 +59,28 @@ export async function getIdToken() {
 }
 
 export function getCalendarAccessToken() {
+  if (!cachedCalendarToken) return null;
+  if (cachedCalendarTokenExpiresAt && Date.now() >= cachedCalendarTokenExpiresAt) {
+    cachedCalendarToken = null;
+    cachedCalendarTokenExpiresAt = 0;
+    return null;
+  }
   return cachedCalendarToken;
 }
 
 export function clearCalendarAccessToken() {
   cachedCalendarToken = null;
+  cachedCalendarTokenExpiresAt = 0;
 }
 
 export async function signOutFirebase() {
-  cachedCalendarToken = null;
+  clearCalendarAccessToken();
   await signOut(auth);
 }
 
 export function subscribeAuthState(callback) {
   return onAuthStateChanged(auth, (fbUser) => {
-    if (!fbUser) cachedCalendarToken = null;
+    if (!fbUser) clearCalendarAccessToken();
     callback(fbUser);
   });
 }

@@ -80,19 +80,53 @@ function updateUserPreferences(userId, { platforms, autoSync }) {
   return user;
 }
 
-function saveCalendarConnection(userId, { scopes = [] } = {}) {
+function saveCalendarConnection(userId, { refreshToken, accessToken, accessTokenExpiresAt, scopes = [] } = {}) {
   const user = getUserById(userId);
   if (!user) return null;
+  const { encrypt } = require('../../utils/crypto');
   user.calendar.connected = true;
   user.calendar.reauthRequired = false;
   user.calendar.connectedAt = new Date();
   user.calendar.scopes = scopes;
+  if (refreshToken) {
+    user.calendar.encryptedRefreshToken = encrypt(refreshToken);
+    user.calendar.hasRefreshToken = true;
+  }
+  if (accessToken) {
+    user.calendar.encryptedAccessToken = encrypt(accessToken);
+    user.calendar.accessTokenExpiresAt = accessTokenExpiresAt || new Date(Date.now() + 55 * 60 * 1000);
+  }
   return user;
 }
 
-function markCalendarReauthRequired(userId) {
+function markCalendarReauthRequired(userId, { clearRefreshToken = false } = {}) {
   const user = getUserById(userId);
-  if (user) user.calendar.reauthRequired = true;
+  if (user) {
+    user.calendar.reauthRequired = true;
+    user.calendar.encryptedAccessToken = null;
+    user.calendar.accessTokenExpiresAt = null;
+    if (clearRefreshToken) {
+      user.calendar.encryptedRefreshToken = null;
+      user.calendar.hasRefreshToken = false;
+    }
+  }
+}
+
+function disconnectCalendar(userId) {
+  const user = getUserById(userId);
+  if (!user) return null;
+  user.calendar = {
+    connected: false,
+    reauthRequired: false,
+    hasRefreshToken: false,
+    encryptedRefreshToken: null,
+    encryptedAccessToken: null,
+    accessTokenExpiresAt: null,
+    connectedAt: null,
+    scopes: [],
+    calendarId: 'primary',
+  };
+  return user;
 }
 
 function updateUserHandles(userId, handles = {}) {
@@ -499,6 +533,7 @@ module.exports = {
   updateUserPreferences,
   updateUserHandles,
   saveCalendarConnection,
+  disconnectCalendar,
   markCalendarReauthRequired,
   getCalendarMapping,
   getCalendarMappingsForContests,

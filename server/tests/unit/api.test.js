@@ -24,7 +24,10 @@ describe('API (no database)', () => {
     expect(res.body).toEqual({ success: false, error: { code: 'UNAUTHENTICATED', message: 'Authentication required' } });
   });
   test.each([
-    ['put', '/api/users/platforms'], ['post', '/api/calendar/sync/507f1f77bcf86cd799439011'], ['delete', '/api/calendar/event/507f1f77bcf86cd799439011'],
+    ['put', '/api/users/platforms'],
+    ['post', '/api/calendar/sync/507f1f77bcf86cd799439011'],
+    ['delete', '/api/calendar/event/507f1f77bcf86cd799439011'],
+    ['delete', '/api/calendar/connection'],
   ])('protected %s %s -> 401', async (m, url) => {
     expect((await request(app)[m](url).set(csrf).send({ platforms: ['codeforces'] })).status).toBe(401);
   });

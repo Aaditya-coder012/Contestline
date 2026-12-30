@@ -18,6 +18,9 @@ const userSchema = new mongoose.Schema(
     calendar: {
       connected: { type: Boolean, default: false },
       encryptedRefreshToken: { type: String, default: null, select: false },
+      encryptedAccessToken: { type: String, default: null, select: false },
+      accessTokenExpiresAt: { type: Date, default: null },
+      hasRefreshToken: { type: Boolean, default: false },
       scopes: { type: [String], default: [] },
       calendarId: { type: String, default: 'primary' },
       reauthRequired: { type: Boolean, default: false },

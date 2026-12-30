@@ -9,6 +9,8 @@ const tokenBody = (explicitToken) => {
 export const calendarConnectUrl = () => apiUrl('/calendar/connect');
 export const markCalendarConnected = async (accessToken) =>
   (await api.post('/calendar/connected', tokenBody(accessToken))).data.user;
+export const disconnectCalendar = async () =>
+  (await api.del('/calendar/connection')).data.user;
 export const autoSyncCalendar = async () =>
   (await api.post('/calendar/auto-sync', tokenBody())).data;
 export const syncContest = async (contestId) =>

@@ -180,7 +180,7 @@ export default function HandleImportPanel({
       {showImport && (
         <form onSubmit={handleImportSubmit} className="mt-5 space-y-3 border-t border-line pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setFormat('csv')}
@@ -230,9 +230,9 @@ export default function HandleImportPanel({
         <div className="mt-5 grid gap-3 border-t border-line pt-4 md:grid-cols-3">
           {statusEntries.map((s) => (
             <div key={s.id} className="rounded-md border border-line bg-paper/40 p-3 text-xs">
-              <div className="flex items-center justify-between font-bold capitalize">
-                <span>{s.id} {s.handle ? `(${s.handle})` : ''}</span>
-                <span className={s.connected ? 'text-pine-dark' : 'text-amber'}>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-bold capitalize">
+                <span className="min-w-0 break-words">{s.id} {s.handle ? `(${s.handle})` : ''}</span>
+                <span className={`shrink-0 ${s.connected ? 'text-pine-dark' : 'text-amber'}`}>
                   {s.connected ? (isSimulated ? 'Simulated' : 'Synced') : 'Limited / Unavailable'}
                 </span>
               </div>

@@ -8,6 +8,14 @@ import ActionRoadmap from '../components/analyst/ActionRoadmap.jsx';
 import ReportComparison from '../components/analyst/ReportComparison.jsx';
 import MentorChat from '../components/analyst/MentorChat.jsx';
 
+vi.mock('recharts', async () => {
+  const actual = await vi.importActual('recharts');
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }) => <div style={{ width: 640, height: 240 }}>{children}</div>,
+  };
+});
+
 describe('AI Performance Analyst UI components', () => {
   test('HandleImportPanel exposes Load Simulated Offline Data and Clear Demo Data buttons', () => {
     const onLoadDemo = vi.fn();

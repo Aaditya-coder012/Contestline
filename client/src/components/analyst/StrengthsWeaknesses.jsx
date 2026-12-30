@@ -26,9 +26,9 @@ export default function StrengthsWeaknesses({
             <ul className="mt-3 space-y-3">
               {strengths.map((s) => (
                 <li key={s.topic} className="rounded-md border border-pine/25 bg-pine-soft/40 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-ink">{s.topic}</span>
-                    <span className="text-sm font-extrabold text-pine-dark tabular">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span className="min-w-0 break-words font-bold text-ink">{s.topic}</span>
+                    <span className="shrink-0 text-sm font-extrabold text-pine-dark tabular">
                       {s.successRate}% ({s.solvedCount}/{s.attemptedCount})
                     </span>
                   </div>
@@ -53,9 +53,9 @@ export default function StrengthsWeaknesses({
             <ul className="mt-3 space-y-3">
               {weaknesses.map((w) => (
                 <li key={w.topic} className="rounded-md border border-live/25 bg-amber-soft/50 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-ink">{w.topic}</span>
-                    <span className="text-sm font-extrabold text-live tabular">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span className="min-w-0 break-words font-bold text-ink">{w.topic}</span>
+                    <span className="shrink-0 text-sm font-extrabold text-live tabular">
                       {w.successRate}% · {w.unsuccessfulAttempts} unsolved
                     </span>
                   </div>

@@ -8,7 +8,7 @@ const { SYNC_STATUS } = require('../../constants/syncStatus');
 const { STORED_STATUS } = require('../../constants/contestStatus');
 const { AppError } = require('../../utils/errors');
 const { buildEventBody } = require('./calendarEventService');
-const { createCalendarClient, deterministicEventId, CalendarError } = require('./calendarService');
+const { createCalendarClient, deterministicEventId, hasUnexpiredStoredAccess, CalendarError } = require('./calendarService');
 
 const MAX_ATTEMPTS = 5;
 const CONCURRENCY = 5;
@@ -51,14 +51,41 @@ async function pushEvent(cal, { calendarId, eventId, body, preferUpdate }) {
   }
 }
 
+async function markReauthOnError(user, err) {
+  const clearRefreshToken = Boolean(err?.clearRefreshToken);
+  if (isDatabaseConnected()) {
+    const update = {
+      $set: {
+        'calendar.reauthRequired': true,
+        'calendar.accessTokenExpiresAt': null,
+        ...(clearRefreshToken ? { 'calendar.hasRefreshToken': false } : {}),
+      },
+      $unset: {
+        'calendar.encryptedAccessToken': '',
+        ...(clearRefreshToken ? { 'calendar.encryptedRefreshToken': '' } : {}),
+      },
+    };
+    await User.updateOne({ _id: user._id }, update);
+  } else {
+    memoryStore.markCalendarReauthRequired(user._id, { clearRefreshToken });
+  }
+  if (user.calendar) {
+    user.calendar.reauthRequired = true;
+    user.calendar.encryptedAccessToken = null;
+    user.calendar.accessTokenExpiresAt = null;
+    if (clearRefreshToken) {
+      user.calendar.encryptedRefreshToken = null;
+      user.calendar.hasRefreshToken = false;
+    }
+  }
+}
+
 async function recordFailure(user, mapping, err) {
   mapping.attempts += 1;
   mapping.lastError = String(err.message || 'sync failed').slice(0, 300);
   if (err.kind === 'auth') {
     mapping.status = SYNC_STATUS.REAUTH_REQUIRED;
-    if (isDatabaseConnected()) await User.updateOne({ _id: user._id }, { $set: { 'calendar.reauthRequired': true } });
-    else memoryStore.markCalendarReauthRequired(user._id);
-    if (user.calendar) user.calendar.reauthRequired = true;
+    await markReauthOnError(user, err);
   } else {
     mapping.status = SYNC_STATUS.ERROR;
   }
@@ -89,9 +116,19 @@ async function syncContestForUser({ user, contest, calendar, accessToken = null 
   const preferUpdate = Boolean(existing && [SYNC_STATUS.SYNCED, SYNC_STATUS.CANCELLED].includes(existing.status));
   const mapping = await upsertPendingMapping({ userId: user._id, contestId: contest._id, eventId, calendarId });
 
+  const body = buildEventBody(contest);
+  const canRetryWithStoredToken = Boolean(!calendar && accessToken && !user.calendar?.encryptedRefreshToken && hasUnexpiredStoredAccess(user));
+
   try {
     const cal = calendar || (await createCalendarClient(user, accessToken));
-    const action = await pushEvent(cal, { calendarId: mapping.calendarId, eventId: mapping.googleEventId, body: buildEventBody(contest), preferUpdate });
+    let action;
+    try {
+      action = await pushEvent(cal, { calendarId: mapping.calendarId, eventId: mapping.googleEventId, body, preferUpdate });
+    } catch (firstErr) {
+      if (firstErr.kind !== 'auth' || !canRetryWithStoredToken) throw firstErr;
+      const fallbackCal = await createCalendarClient(user, null);
+      action = await pushEvent(fallbackCal, { calendarId: mapping.calendarId, eventId: mapping.googleEventId, body, preferUpdate });
+    }
     mapping.status = contest.status === STORED_STATUS.CANCELLED ? SYNC_STATUS.CANCELLED : SYNC_STATUS.SYNCED;
     mapping.syncedAt = new Date();
     mapping.syncedHash = desiredHash;
@@ -113,14 +150,20 @@ async function removeContestFromCalendar({ user, contestId, calendar, accessToke
     : memoryStore.getCalendarMapping(user._id, contestId);
   if (!mapping || mapping.status === SYNC_STATUS.DELETED) return { removed: false };
   assertCalendarReady(user, accessToken);
+  const canRetryWithStoredToken = Boolean(!calendar && accessToken && !user.calendar?.encryptedRefreshToken && hasUnexpiredStoredAccess(user));
   try {
     const cal = calendar || (await createCalendarClient(user, accessToken));
-    await cal.remove({ calendarId: mapping.calendarId, eventId: mapping.googleEventId });
+    try {
+      await cal.remove({ calendarId: mapping.calendarId, eventId: mapping.googleEventId });
+    } catch (firstErr) {
+      if (firstErr.kind !== 'auth' || !canRetryWithStoredToken) throw firstErr;
+      const fallbackCal = await createCalendarClient(user, null);
+      await fallbackCal.remove({ calendarId: mapping.calendarId, eventId: mapping.googleEventId });
+    }
   } catch (err) {
     if (err.kind !== 'not_found') {
       if (err.kind === 'auth') {
-        if (dbOnline) await User.updateOne({ _id: user._id }, { $set: { 'calendar.reauthRequired': true } });
-        else memoryStore.markCalendarReauthRequired(user._id);
+        await markReauthOnError(user, err);
       }
       throw err instanceof AppError ? err : new AppError(502, 'CALENDAR_SYNC_FAILED', 'Could not remove the Google Calendar event.');
     }
@@ -160,7 +203,8 @@ async function propagateContestChanges({ changedIds = [], cancelledIds = [], now
     }
     if (!userIds.length) continue;
 
-    const users = await User.find({ _id: { $in: userIds }, 'calendar.connected': true, 'calendar.reauthRequired': { $ne: true } }).select('+calendar.encryptedRefreshToken');
+    const users = await User.find({ _id: { $in: userIds }, 'calendar.connected': true, 'calendar.reauthRequired': { $ne: true } })
+      .select('+calendar.encryptedRefreshToken +calendar.encryptedAccessToken');
     await runLimited(users, async (user) => {
       stats.attempted++;
       try {
@@ -189,7 +233,7 @@ async function recoverPendingSyncs({ now = new Date(), olderThanMs = 5 * 60 * 10
   await runLimited(rows, async (row) => {
     try {
       const [user, contest] = await Promise.all([
-        User.findById(row.userId).select('+calendar.encryptedRefreshToken'),
+        User.findById(row.userId).select('+calendar.encryptedRefreshToken +calendar.encryptedAccessToken'),
         Contest.findById(row.contestId),
       ]);
       if (!user || !contest || !user.calendar?.connected) {

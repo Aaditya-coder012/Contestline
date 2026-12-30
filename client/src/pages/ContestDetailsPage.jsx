@@ -72,7 +72,7 @@ export default function ContestDetailsPage() {
           <span className={`text-sm font-bold ${platform?.text || ''}`}>{contest.platformName}</span>
           <span className={`rounded px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[contest.status]}`}>{STATUS_LABEL[contest.status]}</span>
         </div>
-        <h1 className="text-3xl font-extrabold tracking-tight">{contest.title}</h1>
+        <h1 className="break-words text-2xl font-extrabold tracking-tight sm:text-3xl">{contest.title}</h1>
         <ContestCountdown contest={contest} large />
       </header>
 
@@ -129,7 +129,7 @@ export default function ContestDetailsPage() {
         <p className="text-sm text-muted">
           This will delete the calendar event for <span className="font-semibold text-ink">{contest.title}</span> from your Google Calendar.
         </p>
-        <div className="mt-5 flex justify-end gap-3">
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
           <Button variant="secondary" onClick={() => setConfirmRemoveOpen(false)}>Cancel</Button>
           <Button variant="danger" disabled={busy} onClick={onRemove}>Confirm remove</Button>
         </div>

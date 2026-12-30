@@ -28,9 +28,9 @@ export default function MentorChat({ messages = [], busy, error, offlineMode, on
   const hasFallbackReply = Boolean(offlineMode || messages.some((m) => m.isFallback));
 
   return (
-    <section id="mentor" className="rounded-lg border border-line bg-surface p-5 shadow-card" aria-labelledby="mentor-heading">
+    <section id="mentor" className="rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5" aria-labelledby="mentor-heading">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="mentor-heading" className="text-xl font-extrabold tracking-tight">Contestline AI Mentor</h2>
             {hasFallbackReply && (
@@ -50,14 +50,14 @@ export default function MentorChat({ messages = [], busy, error, offlineMode, on
             type="button"
             disabled={busy}
             onClick={() => submitQuestion(q)}
-            className="rounded-md border border-line bg-paper/60 px-2.5 py-1 text-xs font-medium text-ink hover:border-pine disabled:opacity-50"
+            className="rounded-md border border-line bg-paper/60 px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:border-pine disabled:opacity-50 sm:py-1"
           >
             {q}
           </button>
         ))}
       </div>
 
-      <div className="mt-4 max-h-80 space-y-3 overflow-y-auto rounded-md border border-line bg-paper/30 p-4">
+      <div className="mt-4 max-h-80 space-y-3 overflow-y-auto rounded-md border border-line bg-paper/30 p-3 sm:p-4">
         {messages.length === 0 ? (
           <p className="text-sm text-muted">Ask Contestline AI Mentor about your topic gaps, contest readiness, or next week’s practice plan.</p>
         ) : (
@@ -66,14 +66,14 @@ export default function MentorChat({ messages = [], busy, error, offlineMode, on
               key={`${m.role}-${idx}`}
               className={`rounded-md p-3 text-sm ${
                 m.role === 'user'
-                  ? 'ml-auto max-w-[85%] border border-pine/30 bg-pine-soft/70 text-ink'
-                  : 'mr-auto max-w-[92%] border border-line bg-surface text-ink'
+                  ? 'ml-auto max-w-[90%] border border-pine/30 bg-pine-soft/70 text-ink sm:max-w-[85%]'
+                  : 'mr-auto max-w-[95%] border border-line bg-surface text-ink sm:max-w-[92%]'
               }`}
             >
-              <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted">
+              <p className="mb-1 text-[11px] font-bold text-muted">
                 {m.role === 'user' ? 'You' : 'Contestline AI Mentor'}
               </p>
-              <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
+              <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
             </div>
           ))
         )}
@@ -90,7 +90,7 @@ export default function MentorChat({ messages = [], busy, error, offlineMode, on
           e.preventDefault();
           submitQuestion(question);
         }}
-        className="mt-3 flex gap-2"
+        className="mt-3 flex flex-col gap-2 sm:flex-row"
       >
         <label htmlFor="mentor-input" className="sr-only">Ask Contestline AI Mentor</label>
         <input
@@ -98,9 +98,9 @@ export default function MentorChat({ messages = [], busy, error, offlineMode, on
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask about weak topics, contest strategy, or rating progression…"
-          className="flex-1 rounded-md border border-line bg-paper/50 px-3 py-2 text-sm"
+          className="min-w-0 flex-1 rounded-md border border-line bg-paper/50 px-3 py-2 text-sm"
         />
-        <Button type="submit" disabled={busy || question.trim().length < 2}>
+        <Button type="submit" disabled={busy || question.trim().length < 2} className="shrink-0 whitespace-nowrap">
           {busy ? 'Thinking…' : 'Ask Mentor'}
         </Button>
       </form>

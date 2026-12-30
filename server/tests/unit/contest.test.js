@@ -1,7 +1,7 @@
 const { normalizeRecord, normalizePlatform } = require('../../src/services/contest/contestNormalizationService');
 const { validateContest } = require('../../src/validators/contestValidator');
 const { classifyRecords } = require('../../src/services/contest/contestRefreshService');
-const { buildFilter, resolvePlatforms, summarizeActiveRows, inferContestDifficulty } = require('../../src/services/contest/contestService');
+const { buildFilter, resolvePlatforms, summarizeActiveRows, inferContestDifficulty, summarizeMonthlyAchievement } = require('../../src/services/contest/contestService');
 const { deriveStatus } = require('../../src/constants/contestStatus');
 const page = require('../fixtures/clistPage.json');
 const ClistAdapter = require('../../src/adapters/clist/ClistAdapter');
@@ -126,5 +126,49 @@ describe('contest query building', () => {
     expect(inferContestDifficulty('Codeforces Round 999 (Div. 2)')).toBe('Intermediate');
     expect(inferContestDifficulty('AtCoder Heuristic Contest 077')).toBe('Advanced');
     expect(inferContestDifficulty('Special Invitational')).toBe('Open');
+  });
+
+  test('summarizeMonthlyAchievement buckets last 4 months, dedupes entries, and computes achievement and performance stats', () => {
+    const baseNow = new Date('2026-12-20T12:00:00Z');
+    const entries = [
+      { platform: 'codeforces', name: 'Round 100', date: '2026-12-10T14:00:00Z', rank: 520, newRating: 1460, ratingChange: 22, problemsSolved: 3 },
+      { platform: 'codeforces', name: 'Round 100', date: '2026-12-10T14:00:00Z', rank: 520, newRating: 1460, ratingChange: 22, problemsSolved: 3 }, // duplicate should be deduped
+      { platform: 'codeforces', name: 'Round 101', date: '2026-12-15T14:00:00Z', rank: 310, newRating: 1495, ratingChange: 35, problemsSolved: 4 },
+      { platform: 'codeforces', name: 'Round 99', date: '2026-11-20T14:00:00Z', rank: 980, newRating: 1438, ratingChange: -12, problemsSolved: 2 },
+      { platform: 'codeforces', name: 'Round 90', date: '2026-08-01T14:00:00Z', rank: 1200, newRating: 1450, ratingChange: 10, problemsSolved: 2 }, // older than 4-month window, still counts toward total
+      { platform: 'leetcode', name: 'Weekly 450', date: '2026-12-18T02:30:00Z', rank: 740, problemsSolved: 3 },
+    ];
+    const result = summarizeMonthlyAchievement(entries, baseNow, { hasSnapshot: true, isSimulated: false });
+    expect(result.hasData).toBe(true);
+    expect(result.isSimulated).toBe(false);
+    expect(result.thisMonthContests).toBe(3);
+    expect(result.lastMonthContests).toBe(1);
+    expect(result.totalContests).toBe(5);
+    expect(result.tier).toBe('Consistent');
+    expect(result.nextTierLabel).toBe('Dedicated');
+    expect(result.contestsToNextTier).toBe(1);
+    expect(result.activeStreakMonths).toBe(2);
+    expect(result.bestMonth).toMatchObject({ label: 'Dec', total: 3 });
+    expect(result.platformTotals).toEqual([
+      { platform: 'codeforces', label: 'Codeforces', count: 4 },
+      { platform: 'leetcode', label: 'LeetCode', count: 1 },
+    ]);
+    expect(result.performance).toMatchObject({
+      avgProblemsSolved: 2.8,
+      totalProblemsSolved: 14,
+      bestRank: 310,
+      totalRatedContests: 4,
+      positiveRounds: 3,
+      monthRatingDelta: 57,
+      latestRating: {
+        platform: 'codeforces',
+        label: 'Codeforces',
+        rating: 1495,
+        change: 35,
+      },
+    });
+    expect(result.monthly).toHaveLength(4);
+    expect(result.monthly[3]).toMatchObject({ label: 'Dec', codeforces: 2, leetcode: 1, total: 3, solvedProblems: 10, ratingDelta: 57 });
+    expect(result.monthly[2]).toMatchObject({ label: 'Nov', codeforces: 1, total: 1, solvedProblems: 2, ratingDelta: -12 });
   });
 });
